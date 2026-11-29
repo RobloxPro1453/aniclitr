@@ -537,7 +537,7 @@ class _DetailPageState extends State<DetailPage> {
     final label = !ready
         ? (_sources != null && _sources!.isEmpty ? 'Kaynak bulunamadı' : 'Kaynaklar aranıyor…')
         : cont
-            ? '${next?.label ?? 1}. bölümden devam et'
+            ? '${next.label}. bölümden devam et'
             : '${next?.label ?? 1}. bölümden izle';
     final inList = _lib != null;
     return Padding(
