@@ -42,12 +42,22 @@ class DownloadService : Service() {
             }
             b.setContentTitle("aniclitr indiriyor")
                 .setContentText(text)
-                .setSmallIcon(android.R.drawable.stat_sys_download)
+                .setSmallIcon(R.drawable.ic_stat_download)
+                .setColor(0xFFB792FF.toInt())
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
                 .setCategory(Notification.CATEGORY_PROGRESS)
-            if (pct >= 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
+            if (Build.VERSION.SDK_INT >= 36) {
+                // Live Update style: islands draw it as a ring around the icon
+                val ps = Notification.ProgressStyle().setProgressIndeterminate(pct < 0)
+                if (pct >= 0) ps.setProgress(pct)
+                b.setStyle(ps)
+            } else if (pct >= 0) {
+                b.setProgress(100, pct, false)
+            } else {
+                b.setProgress(0, 0, true)
+            }
             val extras = android.os.Bundle()
             extras.putBoolean("android.requestPromotedOngoing", true)
             extras.putString("android.shortCriticalText", if (pct >= 0) "%$pct" else "↓")

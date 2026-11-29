@@ -12,6 +12,8 @@ Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları 
 - **Android: anime sayfasında cam başlık çubuğu:** aşağı kaydırınca üstte buzlu bir çubuk belirir, anime adı içine yükselir.
 
 ### Değişenler
+- **Android: yeni Ayarlar sayfası:** üstte sürüm ve izleme istatistikli uygulama kartı, renkli simge karolu satırlar, kalite ve altyazı boyutu için kayan seçim çubuğu, altyazı boyutunun canlı önizlemesi.
+- **Android: indirme bildirimi:** kendi indirme simgesi ve Android 16 ilerleme stili; vivo Origin Island'da boş kare yerine indirme oku görünmesi için.
 - **Android: sekme çubuğu merceği:** basılıyken iki simge genişliğinde, çubuğu altından ve üstünden taşan şeffaf kapsüle dönüşür.
 
 ### Düzeltilenler
