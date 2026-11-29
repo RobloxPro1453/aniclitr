@@ -2,6 +2,7 @@
 // glass" surfaces, iOS-like springy presses. One place for every token.
 import 'dart:ui';
 
+import 'package:flutter/cupertino.dart' show CupertinoPageTransitionsBuilder;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
