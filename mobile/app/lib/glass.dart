@@ -581,20 +581,22 @@ class LargeTitlePage extends StatefulWidget {
 
 class _LargeTitlePageState extends State<LargeTitlePage> {
   final _scroll = ScrollController();
-  double _t = 0; // 0: large title visible … 1: collapsed
+  // 0: large title visible … 1: collapsed; only the title layers listen
+  final _t = ValueNotifier<double>(0);
 
   @override
   void initState() {
     super.initState();
     _scroll.addListener(() {
-      final t = (_scroll.offset / 56).clamp(0.0, 1.0);
-      if ((t - _t).abs() > 0.01) setState(() => _t = t);
+      final t = (_scroll.offset / 56).clamp(0.0, 1.0).toDouble();
+      if ((t - _t.value).abs() > 0.01 || (t == 0) != (_t.value == 0) || (t == 1) != (_t.value == 1)) _t.value = t;
     });
   }
 
   @override
   void dispose() {
     _scroll.dispose();
+    _t.dispose();
     super.dispose();
   }
 
@@ -610,8 +612,9 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
         SliverToBoxAdapter(
           child: Padding(
             padding: EdgeInsets.fromLTRB(Tokens.pad, top + 14, Tokens.pad, 10),
-            child: Opacity(
-              opacity: 1 - _t * 0.9,
+            child: ValueListenableBuilder<double>(
+              valueListenable: _t,
+              builder: (_, t, child) => Opacity(opacity: 1 - t * 0.9, child: child),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (widget.kicker != null)
                   Text(widget.kicker!.toUpperCase(), style: tt.bodySmall?.copyWith(letterSpacing: 1.4, fontWeight: FontWeight.w600)),
@@ -634,15 +637,16 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
     return Ambient(
       color: widget.glow,
       child: Stack(children: [
-        view,
+        Center(child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 860), child: view)),
         Positioned(
           top: 0,
           left: 0,
           right: 0,
-          child: IgnorePointer(
-            ignoring: _t < 0.9,
-            child: Opacity(
-              opacity: _t,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _t,
+            builder: (_, t, child) =>
+                t == 0 ? const SizedBox.shrink() : IgnorePointer(ignoring: t < 0.9, child: Opacity(opacity: t, child: child)),
+            child: RepaintBoundary(
               child: ClipRect(
                 child: BackdropFilter(
                   filter: ImageFilter.blur(sigmaX: 24, sigmaY: 24),

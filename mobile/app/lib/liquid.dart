@@ -1,6 +1,7 @@
-// The floating tab bar: a liquid-glass capsule whose selection is a lens of
-// glass on a spring. The lens magnifies what is under it, stretches with
-// speed, squashes, overshoots and settles; you can drag it across the bar.
+// The floating tab bar. At rest the selected tab sits in a glowing glass orb;
+// touch the bar and the orb swells into a clear liquid-glass lens bigger
+// than the bar itself (it spills over the edges), magnifying what is under
+// it, and follows the finger. Let go and it springs back into an orb.
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
@@ -27,281 +28,306 @@ class LiquidTabBar extends StatefulWidget {
 }
 
 class _LiquidTabBarState extends State<LiquidTabBar> with TickerProviderStateMixin {
-  static const _spring = SpringDescription(mass: 1, stiffness: 380, damping: 21);
+  static const _move = SpringDescription(mass: 1, stiffness: 360, damping: 22);
   static const _h = 66.0;
-  static const _inset = 5.0;
+  static const _inset = 8.0;
 
   late final AnimationController _x = AnimationController.unbounded(vsync: this, value: widget.index.toDouble());
-  late final AnimationController _lift = AnimationController(vsync: this, duration: const Duration(milliseconds: 220));
+  // 0 = resting orb, 1 = pressed lens (springy both ways)
+  late final AnimationController _press = AnimationController.unbounded(vsync: this, value: 0);
   double _itemW = 1;
-  bool _dragging = false;
+  bool _down = false;
+  bool _dragged = false;
 
   @override
   void didUpdateWidget(LiquidTabBar old) {
     super.didUpdateWidget(old);
-    if (!_dragging && (_x.value - widget.index).abs() > 0.001 && !_x.isAnimating) {
-      _springTo(widget.index, 0);
-    }
+    if (!_down && (_x.value - widget.index).abs() > 0.001 && !_x.isAnimating) _moveTo(widget.index, 0);
   }
 
   @override
   void dispose() {
     _x.dispose();
-    _lift.dispose();
+    _press.dispose();
     super.dispose();
   }
 
-  void _springTo(int i, double velocity) {
-    _x.animateWith(SpringSimulation(_spring, _x.value, i.toDouble(), velocity));
+  void _moveTo(int i, double v) => _x.animateWith(SpringSimulation(_move, _x.value, i.toDouble(), v));
+
+  void _pressTo(double target) =>
+      _press.animateWith(SpringSimulation(const SpringDescription(mass: 1, stiffness: 520, damping: 26), _press.value, target, 0));
+
+  double _pos(double dx) => (dx / _itemW - 0.5).clamp(-0.25, widget.tabs.length - 0.75).toDouble();
+
+  void _down_(Offset p) {
+    _down = true;
+    _dragged = false;
+    _pressTo(1);
+    HapticFeedback.lightImpact();
   }
 
-  void _select(int i, {double velocity = 0}) {
-    HapticFeedback.selectionClick();
-    _springTo(i, velocity);
-    widget.onChanged(i);
-  }
-
-  double _pos(double dx) => (dx / _itemW - 0.5).clamp(-0.3, widget.tabs.length - 0.7).toDouble();
-
-  void _endDrag(double velocity) {
-    if (!_dragging) return;
-    _dragging = false;
-    _lift.reverse();
+  void _release(double velocity, {int? tapped}) {
+    if (!_down) return;
+    _down = false;
+    _pressTo(0);
     final n = widget.tabs.length;
-    final target = (_x.value + velocity * 0.08).round().clamp(0, n - 1).toInt();
-    _select(target, velocity: velocity);
+    final target = tapped ?? (_x.value + velocity * 0.08).round().clamp(0, n - 1).toInt();
+    HapticFeedback.selectionClick();
+    _moveTo(target, velocity);
+    if (target != widget.index) widget.onChanged(target);
   }
 
   @override
   Widget build(BuildContext context) {
     final n = widget.tabs.length;
-    final width = (MediaQuery.sizeOf(context).width - 36).clamp(260.0, 420.0).toDouble();
+    final width = (MediaQuery.sizeOf(context).width - 40).clamp(260.0, 400.0).toDouble();
     _itemW = (width - _inset * 2) / n;
     return GestureDetector(
       behavior: HitTestBehavior.opaque,
+      onTapDown: (d) => _down_(d.localPosition),
+      onTapUp: (d) => _release(0, tapped: _pos(d.localPosition.dx - _inset).round().clamp(0, n - 1).toInt()),
+      onTapCancel: () {
+        if (!_dragged) _release(0, tapped: widget.index);
+      },
       onHorizontalDragStart: (d) {
-        _dragging = true;
-        _lift.forward();
+        if (!_down) _down_(d.localPosition);
+        _dragged = true;
         _x.stop();
-        _x.value = _pos(d.localPosition.dx - _inset);
       },
       onHorizontalDragUpdate: (d) {
         final before = _x.value.round();
         _x.value = _pos(d.localPosition.dx - _inset);
         if (_x.value.round() != before) HapticFeedback.selectionClick();
       },
-      onHorizontalDragEnd: (d) => _endDrag(d.velocity.pixelsPerSecond.dx / _itemW),
-      onHorizontalDragCancel: () => _endDrag(0),
-      child: AnimatedBuilder(
-        animation: Listenable.merge([_x, _lift]),
-        builder: (context, _) {
-          final x = _x.value;
-          final vel = _x.velocity.abs();
-          final lift = Curves.easeOut.transform(_lift.value);
-          // the lens stretches with speed and squashes as it stretches
-          final stretch = (vel / 10).clamp(0.0, 0.45).toDouble() + lift * 0.12;
-          final lensW = _itemW * (1 + stretch);
-          final lensH = (_h - _inset * 2) * (1 - stretch * 0.2) + lift * 8;
-          final lensLeft = _inset + x * _itemW + (_itemW - lensW) / 2;
-          final lensTop = (_h - lensH) / 2;
-          Widget row(bool lens) => Row(children: [
-                const SizedBox(width: _inset),
-                for (var i = 0; i < n; i++)
-                  SizedBox(
-                    width: _itemW,
-                    height: _h,
-                    child: _Item(
-                      tab: widget.tabs[i],
-                      near: (1 - (x - i).abs()).clamp(0.0, 1.0).toDouble(),
-                      lens: lens,
-                      onTap: lens ? null : () => _select(i),
+      onHorizontalDragEnd: (d) => _release(d.velocity.pixelsPerSecond.dx / _itemW),
+      onHorizontalDragCancel: () => _release(0),
+      child: RepaintBoundary(
+        child: AnimatedBuilder(
+          animation: Listenable.merge([_x, _press]),
+          builder: (context, _) {
+            final x = _x.value;
+            final p = _press.value.clamp(-0.2, 1.3).toDouble(); // overshoots a little: jelly
+            final speed = (_x.velocity.abs() / 9).clamp(0.0, 0.4).toDouble();
+            // orb (52×52) → lens (1.5 items wide, taller than the bar)
+            final w = lerpDouble(54, _itemW * 1.5, p)! * (1 + speed);
+            final h = lerpDouble(54, _h + 22, p)! * (1 - speed * 0.25);
+            final cx = _inset + (x + 0.5) * _itemW;
+            final left = cx - w / 2;
+            final top = (_h - h) / 2;
+            Widget icons(bool lens) => Row(children: [
+                  const SizedBox(width: _inset),
+                  for (var i = 0; i < n; i++)
+                    SizedBox(
+                      width: _itemW,
+                      height: _h,
+                      child: _Icon(tab: widget.tabs[i], near: (1 - (x - i).abs()).clamp(0.0, 1.0).toDouble(), lens: lens),
                     ),
-                  ),
-              ]);
-          return Transform.scale(
-            scale: 1 + lift * 0.035,
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(100),
-                boxShadow: const [
-                  BoxShadow(color: Color(0x66000000), blurRadius: 30, offset: Offset(0, 12)),
-                ],
-              ),
-              child: SizedBox(
-                width: width,
-                height: _h,
-                child: ClipRRect(
-                  borderRadius: BorderRadius.circular(100),
-                  child: Stack(clipBehavior: Clip.none, children: [
-                    // the glass body
-                    Positioned.fill(
+                ]);
+            return SizedBox(
+              width: width,
+              height: _h,
+              child: Stack(clipBehavior: Clip.none, children: [
+                // the bar: frosted, lit on top, a shadow under it
+                Positioned.fill(
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(100),
+                      boxShadow: const [BoxShadow(color: Color(0x70000000), blurRadius: 28, offset: Offset(0, 12))],
+                    ),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(100),
                       child: BackdropFilter(
-                        filter: ImageFilter.blur(sigmaX: 28, sigmaY: 28),
-                        child: const DecoratedBox(
-                          decoration: BoxDecoration(
-                            gradient: LinearGradient(
-                              begin: Alignment.topCenter,
-                              end: Alignment.bottomCenter,
-                              colors: [Color(0x2EFFFFFF), Color(0x14FFFFFF), Color(0x1FFFFFFF)],
-                              stops: [0, 0.6, 1],
-                            ),
-                          ),
+                        filter: ImageFilter.blur(sigmaX: 26, sigmaY: 26),
+                        child: CustomPaint(
+                          painter: _BarPainter(),
+                          child: const SizedBox.expand(),
                         ),
                       ),
                     ),
-                    Positioned.fill(child: IgnorePointer(child: CustomPaint(painter: _BarRim()))),
-                    row(false),
-                    // the lens: blurs what is under it and draws it again, bigger
-                    Positioned(
-                      left: lensLeft,
-                      top: lensTop,
-                      width: lensW,
-                      height: lensH,
-                      child: IgnorePointer(
+                  ),
+                ),
+                // the resting orb's glow, under the icons
+                Positioned(
+                  left: left,
+                  top: top,
+                  width: w,
+                  height: h,
+                  child: IgnorePointer(child: Opacity(opacity: (1 - p).clamp(0.0, 1.0).toDouble(), child: const _Orb())),
+                ),
+                icons(false),
+                // the lens over everything: clear glass that magnifies
+                if (p > 0.02)
+                  Positioned(
+                    left: left,
+                    top: top,
+                    width: w,
+                    height: h,
+                    child: IgnorePointer(
+                      child: Opacity(
+                        opacity: p.clamp(0.0, 1.0).toDouble(),
                         child: ClipRRect(
-                          borderRadius: BorderRadius.circular(100),
-                          child: Stack(clipBehavior: Clip.hardEdge, children: [
+                          borderRadius: BorderRadius.circular(h / 2),
+                          child: Stack(children: [
                             Positioned.fill(
                               child: BackdropFilter(
-                                filter: ImageFilter.blur(sigmaX: 7, sigmaY: 7),
-                                child: DecoratedBox(
-                                  decoration: BoxDecoration(
-                                    gradient: LinearGradient(
-                                      begin: Alignment.topCenter,
-                                      end: Alignment.bottomCenter,
-                                      colors: [
-                                        Colors.white.withValues(alpha: 0.30 + lift * 0.08),
-                                        Colors.white.withValues(alpha: 0.12 + lift * 0.06),
-                                      ],
-                                    ),
-                                  ),
-                                ),
+                                filter: ImageFilter.blur(sigmaX: 1.2, sigmaY: 1.2),
+                                child: const ColoredBox(color: Color(0x0FFFFFFF)),
                               ),
                             ),
                             Positioned(
-                              left: -lensLeft,
-                              top: -lensTop,
+                              left: -left,
+                              top: -top,
                               width: width,
                               height: _h,
                               child: Transform(
                                 transform: Matrix4.identity()
-                                  ..translateByDouble(lensLeft + lensW / 2, _h / 2, 0, 1)
-                                  ..scaleByDouble(1.16 + lift * 0.06, 1.16 + lift * 0.06, 1, 1)
-                                  ..translateByDouble(-(lensLeft + lensW / 2), -_h / 2, 0, 1),
-                                child: row(true),
+                                  ..translateByDouble(cx, _h / 2, 0, 1)
+                                  ..scaleByDouble(1.38, 1.38, 1, 1)
+                                  ..translateByDouble(-cx, -_h / 2, 0, 1),
+                                child: icons(true),
                               ),
                             ),
-                            Positioned.fill(child: CustomPaint(painter: _LensRim(lift))),
+                            Positioned.fill(child: CustomPaint(painter: _LensPainter())),
                           ]),
                         ),
                       ),
                     ),
-                  ]),
-                ),
-              ),
-            ),
-          );
-        },
+                  ),
+              ]),
+            );
+          },
+        ),
       ),
     );
   }
 }
 
-/// Light on the bar's top edge, a little shade at the bottom: thickness.
-class _BarRim extends CustomPainter {
+class _BarPainter extends CustomPainter {
   @override
   void paint(Canvas canvas, Size size) {
-    final r = RRect.fromRectAndRadius(Offset.zero & size, Radius.circular(size.height / 2)).deflate(0.6);
+    final rect = Offset.zero & size;
+    final r = RRect.fromRectAndRadius(rect, Radius.circular(size.height / 2));
     canvas.drawRRect(
       r,
+      Paint()
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x33FFFFFF), Color(0x14FFFFFF), Color(0x1AFFFFFF)],
+          stops: [0, 0.6, 1],
+        ).createShader(rect),
+    );
+    canvas.drawRRect(
+      r.deflate(0.6),
       Paint()
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2
         ..shader = const LinearGradient(
           begin: Alignment.topCenter,
           end: Alignment.bottomCenter,
-          colors: [Color(0x99FFFFFF), Color(0x1AFFFFFF), Color(0x0DFFFFFF), Color(0x40FFFFFF)],
+          colors: [Color(0xA6FFFFFF), Color(0x14FFFFFF), Color(0x0DFFFFFF), Color(0x40FFFFFF)],
           stops: [0, 0.35, 0.7, 1],
-        ).createShader(Offset.zero & size),
+        ).createShader(rect),
     );
   }
 
   @override
-  bool shouldRepaint(_BarRim old) => false;
+  bool shouldRepaint(_BarPainter old) => false;
 }
 
-/// The lens edge: a bright curved rim and a specular streak.
-class _LensRim extends CustomPainter {
-  _LensRim(this.lift);
-  final double lift;
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final rect = Offset.zero & size;
-    final r = RRect.fromRectAndRadius(rect, Radius.circular(size.height / 2)).deflate(0.6);
-    canvas.drawRRect(
-      r,
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 1.3
-        ..shader = LinearGradient(
-          begin: Alignment.topLeft,
-          end: Alignment.bottomRight,
-          colors: [
-            Colors.white.withValues(alpha: 0.85),
-            Colors.white.withValues(alpha: 0.15),
-            Colors.white.withValues(alpha: 0.10),
-            Colors.white.withValues(alpha: 0.55),
-          ],
-          stops: const [0, 0.35, 0.65, 1],
-        ).createShader(rect),
-    );
-    // inner shade at the bottom: the lens looks round, not flat
-    canvas.drawRRect(
-      r.deflate(1.5),
-      Paint()
-        ..style = PaintingStyle.stroke
-        ..strokeWidth = 3
-        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 2.5)
-        ..shader = const LinearGradient(
-          begin: Alignment.topCenter,
-          end: Alignment.bottomCenter,
-          colors: [Color(0x00000000), Color(0x33000000)],
-        ).createShader(rect),
-    );
-    // specular streak
-    final streak = Rect.fromLTWH(size.width * 0.16, size.height * 0.10, size.width * 0.42, size.height * 0.16);
-    canvas.drawRRect(
-      RRect.fromRectAndRadius(streak, Radius.circular(streak.height)),
-      Paint()
-        ..shader = LinearGradient(colors: [
-          Colors.white.withValues(alpha: 0.55 + lift * 0.2),
-          Colors.white.withValues(alpha: 0),
-        ]).createShader(streak),
-    );
-  }
-
-  @override
-  bool shouldRepaint(_LensRim old) => old.lift != lift;
-}
-
-class _Item extends StatelessWidget {
-  const _Item({required this.tab, required this.near, required this.lens, required this.onTap});
-  final LiquidTab tab;
-  final double near; // 1 when the lens sits on this item
-  final bool lens; // drawn inside the lens (magnified copy)
-  final VoidCallback? onTap;
+/// The resting selection: a round glass bead lit violet from inside.
+class _Orb extends StatelessWidget {
+  const _Orb();
 
   @override
   Widget build(BuildContext context) {
-    final color = lens ? Tokens.ink : Color.lerp(Tokens.faint, Tokens.sub, near)!;
-    final body = Column(mainAxisAlignment: MainAxisAlignment.center, children: [
-      Stack(clipBehavior: Clip.none, children: [
-        Icon(tab.icon, size: 23, color: color),
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        shape: BoxShape.circle,
+        gradient: RadialGradient(
+          center: const Alignment(0, -0.2),
+          colors: [Tokens.accent2.withValues(alpha: 0.75), Tokens.accent2.withValues(alpha: 0.28), Tokens.accent2.withValues(alpha: 0.05)],
+          stops: const [0, 0.65, 1],
+        ),
+        border: Border.all(color: Colors.white.withValues(alpha: 0.35), width: 1),
+        boxShadow: [BoxShadow(color: Tokens.accent2.withValues(alpha: 0.55), blurRadius: 22, spreadRadius: 1)],
+      ),
+    );
+  }
+}
+
+/// The pressed lens edge: thick bright rim, a specular streak, faint colour
+/// fringes like real refraction.
+class _LensPainter extends CustomPainter {
+  @override
+  void paint(Canvas canvas, Size size) {
+    final rect = Offset.zero & size;
+    final rad = Radius.circular(size.height / 2);
+    final r = RRect.fromRectAndRadius(rect, rad);
+    // colour fringes
+    canvas.drawRRect(
+      r.deflate(2.2),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 1.5)
+        ..shader = const LinearGradient(
+          colors: [Color(0x5566CCFF), Color(0x00FFFFFF), Color(0x55FF88DD)],
+        ).createShader(rect),
+    );
+    // the rim
+    canvas.drawRRect(
+      r.deflate(0.8),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.6
+        ..shader = const LinearGradient(
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+          colors: [Color(0xEEFFFFFF), Color(0x33FFFFFF), Color(0x22FFFFFF), Color(0xAAFFFFFF)],
+          stops: [0, 0.35, 0.65, 1],
+        ).createShader(rect),
+    );
+    // inner shade at the bottom edge: the glass has volume
+    canvas.drawRRect(
+      r.deflate(3),
+      Paint()
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 4
+        ..maskFilter = const MaskFilter.blur(BlurStyle.normal, 3)
+        ..shader = const LinearGradient(
+          begin: Alignment.topCenter,
+          end: Alignment.bottomCenter,
+          colors: [Color(0x00000000), Color(0x30000000)],
+        ).createShader(rect),
+    );
+    final streak = Rect.fromLTWH(size.width * 0.18, size.height * 0.1, size.width * 0.36, size.height * 0.13);
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(streak, Radius.circular(streak.height)),
+      Paint()..shader = const LinearGradient(colors: [Color(0xA0FFFFFF), Color(0x00FFFFFF)]).createShader(streak),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_LensPainter old) => false;
+}
+
+class _Icon extends StatelessWidget {
+  const _Icon({required this.tab, required this.near, required this.lens});
+  final LiquidTab tab;
+  final double near;
+  final bool lens;
+
+  @override
+  Widget build(BuildContext context) {
+    final color = lens ? Tokens.ink : Color.lerp(Tokens.sub, Tokens.ink, near)!;
+    return Center(
+      child: Stack(clipBehavior: Clip.none, children: [
+        Icon(tab.icon, size: 25, color: color),
         if (tab.badge > 0)
           Positioned(
-            right: -9,
-            top: -5,
+            right: -8,
+            top: -4,
             child: Container(
               padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
               decoration: BoxDecoration(color: Tokens.accent, borderRadius: BorderRadius.circular(10)),
@@ -309,14 +335,6 @@ class _Item extends StatelessWidget {
             ),
           ),
       ]),
-      const SizedBox(height: 3),
-      Text(tab.label,
-          maxLines: 1,
-          overflow: TextOverflow.fade,
-          softWrap: false,
-          style: TextStyle(fontSize: 10.5, fontWeight: lens ? FontWeight.w700 : FontWeight.w500, color: color)),
-    ]);
-    if (onTap == null) return body;
-    return GestureDetector(behavior: HitTestBehavior.opaque, onTap: onTap, child: body);
+    );
   }
 }

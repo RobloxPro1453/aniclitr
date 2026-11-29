@@ -2,11 +2,11 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core.dart';
-import 'errors.dart';
 import 'detail.dart';
+import 'errors.dart';
 import 'glass.dart';
 import 'home.dart';
-import 'updater.dart';
+import 'motion.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -16,16 +16,14 @@ class LibraryPage extends StatefulWidget {
 }
 
 class _LibraryPageState extends State<LibraryPage> {
-  String _filter = '';
+  int _seg = 0;
 
-  static const _filters = [
-    ('', 'Tümü'),
+  static const _segs = [
     ('izliyor', 'İzliyorum'),
     ('planlanan', 'Planlıyorum'),
     ('tamamlandı', 'Tamamladım'),
     ('fav', 'Favoriler'),
-    ('beklemede', 'Beklemede'),
-    ('bırakıldı', 'Bıraktım'),
+    ('', 'Tümü'),
   ];
 
   @override
@@ -34,81 +32,42 @@ class _LibraryPageState extends State<LibraryPage> {
       listenable: Library.instance,
       builder: (context, _) {
         final info = Library.instance.info;
+        final f = _segs[_seg].$1;
         final items = info.items.where((i) {
-          if (_filter.isEmpty) return true;
-          if (_filter == 'fav') return i.fav;
-          return i.status == _filter;
+          if (f.isEmpty) return true;
+          if (f == 'fav') return i.fav;
+          return i.status == f;
         }).toList();
+        final hours = info.seconds / 3600;
         return LargeTitlePage(
           title: 'Kitaplık',
-          kicker: info.streak > 1 ? '${info.streak} gündür izliyorsun' : 'Senin köşen',
+          kicker: info.episodes > 0
+              ? '${info.episodes} bölüm · ${hours >= 10 ? hours.toStringAsFixed(0) : hours.toStringAsFixed(1)} saat${info.streak > 1 ? ' · ${info.streak} gün seri' : ''}'
+              : 'Senin köşen',
           glow: Tokens.accent2,
           onRefresh: Library.instance.refresh,
-          trailing: GlassIcon(Icons.settings_rounded, onTap: () => showSettings(context)),
+          below: _Segments(
+            labels: [for (final s in _segs) s.$2],
+            index: _seg,
+            onChanged: (i) => setState(() => _seg = i),
+          ),
           slivers: [
-            SliverToBoxAdapter(child: _Stats(info: info)),
-            if (info.cont.isNotEmpty) ...[
-              sectionTitle(context, 'Devam et'),
-              SliverToBoxAdapter(
-                child: SizedBox(
-                  height: 150,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    physics: const BouncingScrollPhysics(),
-                    padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-                    itemCount: info.cont.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 12),
-                    itemBuilder: (_, i) => Appear(index: i, child: ContinueCard(c: info.cont[i], width: 240)),
-                  ),
-                ),
-              ),
-            ],
-            sectionTitle(context, 'Listem', trailing: Text('${info.items.length} anime', style: Theme.of(context).textTheme.bodySmall)),
-            SliverToBoxAdapter(
-              child: SizedBox(
-                height: 40,
-                child: ListView.separated(
-                  scrollDirection: Axis.horizontal,
-                  physics: const BouncingScrollPhysics(),
-                  padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-                  itemCount: _filters.length,
-                  separatorBuilder: (_, __) => const SizedBox(width: 8),
-                  itemBuilder: (_, i) {
-                    final f = _filters[i];
-                    final n = f.$1.isEmpty
-                        ? info.items.length
-                        : f.$1 == 'fav'
-                            ? info.items.where((x) => x.fav).length
-                            : info.items.where((x) => x.status == f.$1).length;
-                    return Pill(n > 0 ? '${f.$2}  $n' : f.$2, selected: _filter == f.$1, onTap: () => setState(() => _filter = f.$1));
-                  },
-                ),
-              ),
-            ),
-            const SliverToBoxAdapter(child: SizedBox(height: 16)),
             if (items.isEmpty)
               SliverToBoxAdapter(
                 child: Notice(
                   info.items.isEmpty
-                      ? 'Listen boş.\nBir animenin sayfasındaki 🔖 ile ekle; izledikçe kendiliğinden güncellenir.'
+                      ? 'Listen boş.\nBir animenin sayfasındaki yer imi düğmesiyle ekle; izledikçe kendiliğinden güncellenir.'
                       : 'Bu bölümde anime yok.',
                   icon: Icons.collections_bookmark_outlined,
                 ),
               )
             else
               SliverPadding(
-                padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-                sliver: SliverGrid(
-                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                    crossAxisCount: 3,
-                    mainAxisSpacing: 18,
-                    crossAxisSpacing: 12,
-                    childAspectRatio: 0.5,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (_, i) => Appear(index: i % 9, child: _LibTile(item: items[i])),
-                    childCount: items.length,
-                  ),
+                padding: const EdgeInsets.fromLTRB(Tokens.pad, 4, Tokens.pad, 0),
+                sliver: SliverList.separated(
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const SizedBox(height: 10),
+                  itemBuilder: (_, i) => Depth(child: Appear(index: i, child: _LibRow(item: items[i]))),
                 ),
               ),
           ],
@@ -118,204 +77,91 @@ class _LibraryPageState extends State<LibraryPage> {
   }
 }
 
-class _Stats extends StatelessWidget {
-  const _Stats({required this.info});
-  final LibraryInfo info;
+/// A segmented control whose selection is a glowing glass pill.
+class _Segments extends StatelessWidget {
+  const _Segments({required this.labels, required this.index, required this.onChanged});
+  final List<String> labels;
+  final int index;
+  final ValueChanged<int> onChanged;
 
   @override
   Widget build(BuildContext context) {
-    final hours = info.seconds / 3600;
-    final tiles = [
-      (Icons.movie_filter_rounded, '${info.episodes}', 'bölüm'),
-      (Icons.schedule_rounded, hours >= 10 ? hours.toStringAsFixed(0) : hours.toStringAsFixed(1), 'saat'),
-      (Icons.local_fire_department_rounded, '${info.streak}', 'gün seri'),
-      (Icons.today_rounded, '${(info.today / 60).round()}', 'dk bugün'),
-    ];
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(Tokens.pad, 4, Tokens.pad, 0),
-      child: Row(children: [
-        for (var i = 0; i < tiles.length; i++) ...[
-          if (i > 0) const SizedBox(width: 8),
-          Expanded(
-            child: Appear(
-              index: i,
-              child: Glass(
-                radius: 18,
-                padding: const EdgeInsets.symmetric(vertical: 14, horizontal: 6),
-                child: Column(children: [
-                  Icon(tiles[i].$1, size: 18, color: i == 2 && info.streak > 0 ? Tokens.warn : Tokens.sub),
-                  const SizedBox(height: 6),
-                  TweenAnimationBuilder<double>(
-                    tween: Tween(end: double.tryParse(tiles[i].$2) ?? 0.0),
-                    duration: const Duration(milliseconds: 900),
-                    curve: Tokens.ease,
-                    builder: (_, v, __) => Text(
-                      tiles[i].$2.contains('.') ? v.toStringAsFixed(1) : v.round().toString(),
-                      style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800, color: Tokens.ink),
-                    ),
-                  ),
-                  Text(tiles[i].$3, style: const TextStyle(fontSize: 11, color: Tokens.faint)),
-                ]),
+    return SizedBox(
+      height: 44,
+      child: ListView.separated(
+        scrollDirection: Axis.horizontal,
+        physics: const BouncingScrollPhysics(),
+        itemCount: labels.length,
+        separatorBuilder: (_, __) => const SizedBox(width: 6),
+        itemBuilder: (_, i) {
+          final on = i == index;
+          return Pressable(
+            scale: 0.92,
+            onTap: () {
+              HapticFeedback.selectionClick();
+              onChanged(i);
+            },
+            child: AnimatedContainer(
+              duration: const Duration(milliseconds: 380),
+              curve: Curves.easeOutBack,
+              padding: const EdgeInsets.symmetric(horizontal: 18),
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(100),
+                gradient:
+                    on ? LinearGradient(colors: [Tokens.accent2.withValues(alpha: 0.55), Tokens.accent.withValues(alpha: 0.35)]) : null,
+                color: on ? null : Colors.white.withValues(alpha: 0.07),
+                border: Border.all(color: Colors.white.withValues(alpha: on ? 0.35 : 0.1)),
+                boxShadow: on ? [BoxShadow(color: Tokens.accent2.withValues(alpha: 0.35), blurRadius: 16)] : null,
               ),
+              child: Text(labels[i],
+                  style: TextStyle(color: on ? Tokens.ink : Tokens.sub, fontWeight: on ? FontWeight.w700 : FontWeight.w500)),
             ),
-          ),
-        ],
-      ]),
+          );
+        },
+      ),
     );
   }
 }
 
-class _LibTile extends StatelessWidget {
-  const _LibTile({required this.item});
+class _LibRow extends StatelessWidget {
+  const _LibRow({required this.item});
   final LibItem item;
 
   @override
   Widget build(BuildContext context) {
     final tag = 'lib-${item.key}';
-    final frac = item.epCount > 0 ? item.watched / item.epCount : 0.0;
+    final frac = item.epCount > 0 ? (item.watched / item.epCount).clamp(0.0, 1.0).toDouble() : 0.0;
+    final progress =
+        item.epCount > 0 ? '${item.watched} / ${item.epCount}' : (item.watched > 0 ? '${item.watched} / ?' : statusName(item.status));
     return Pressable(
+      scale: 0.97,
       onTap: () => openDetail(context, CatalogItem.of(item.anime), tag),
-      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Expanded(
-          child: Stack(fit: StackFit.expand, children: [
-            Hero(tag: tag, child: Poster(item.poster)),
-            if (item.fav)
-              const Positioned(
-                  top: 6, right: 6, child: Icon(Icons.favorite_rounded, color: Tokens.bad, size: 18, shadows: [Shadow(blurRadius: 8)])),
-            Positioned(
-              left: 6,
-              bottom: 6,
-              child: Glass(
-                radius: 100,
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                child:
-                    Text(statusName(item.status), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Tokens.ink)),
-              ),
-            ),
-          ]),
-        ),
-        const SizedBox(height: 6),
-        if (item.epCount > 0) ...[Bar(value: frac, height: 3), const SizedBox(height: 6)],
-        Text(item.title,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Tokens.ink, height: 1.2)),
-        if (item.epCount > 0) Text('${item.watched}/${item.epCount}', style: const TextStyle(fontSize: 11, color: Tokens.faint)),
-      ]),
+      child: Glass(
+        radius: 22,
+        padding: const EdgeInsets.all(10),
+        child: Row(children: [
+          Hero(tag: tag, child: SizedBox(width: 62, height: 88, child: Poster(item.poster, radius: 12))),
+          const SizedBox(width: 14),
+          Expanded(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Row(children: [
+                Expanded(
+                    child: Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium)),
+                if (item.fav) const Icon(Icons.favorite_rounded, color: Tokens.bad, size: 16),
+              ]),
+              const SizedBox(height: 4),
+              Text(progress, style: Theme.of(context).textTheme.bodySmall),
+              const SizedBox(height: 10),
+              Bar(value: frac, height: 4, color: Tokens.accent2),
+            ]),
+          ),
+          const SizedBox(width: 12),
+          const Glass(radius: 100, padding: EdgeInsets.all(9), child: Icon(Icons.play_arrow_rounded, color: Tokens.ink)),
+        ]),
+      ),
     );
   }
-}
-
-/// App settings in a glass sheet.
-Future<void> showSettings(BuildContext context) async {
-  Settings s;
-  try {
-    s = await Core.instance.settings();
-  } catch (e) {
-    if (context.mounted) toast(context, '$e');
-    return;
-  }
-  if (!context.mounted) return;
-  await showGlassSheet(
-    context,
-    (ctx) => StatefulBuilder(builder: (ctx, setSheet) {
-      Future<void> save(String k, Object v) async {
-        setSheet(() => s = s.copy(k, v));
-        try {
-          s = await Core.instance.saveSettings(s);
-        } catch (e, st) {
-          ErrorLog.instance.report(e, stack: st, where: 'Ayarlar');
-        }
-      }
-
-      Widget label(String t) => Padding(
-            padding: const EdgeInsets.fromLTRB(22, 18, 22, 10),
-            child: Text(t, style: const TextStyle(color: Tokens.faint, fontWeight: FontWeight.w600, fontSize: 13)),
-          );
-      Widget toggle(String t, String sub, bool v, String k) => Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22, vertical: 4),
-            child: Row(children: [
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Text(t, style: const TextStyle(color: Tokens.ink, fontSize: 15.5)),
-                  Text(sub, style: const TextStyle(color: Tokens.faint, fontSize: 12)),
-                ]),
-              ),
-              Switch.adaptive(value: v, activeTrackColor: Tokens.accent, onChanged: (x) => save(k, x)),
-            ]),
-          );
-      return SingleChildScrollView(
-        padding: const EdgeInsets.only(bottom: 16),
-        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Padding(
-            padding: const EdgeInsets.fromLTRB(22, 16, 22, 0),
-            child: Text('Ayarlar', style: Theme.of(ctx).textTheme.titleLarge),
-          ),
-          label('İNDİRME KALİTESİ'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Wrap(spacing: 8, runSpacing: 8, children: [
-              for (final q in [('best', 'En iyi'), ('1080p', '1080p'), ('720p', '720p'), ('480p', '480p')])
-                Pill(q.$2, selected: s.dlQuality == q.$1, onTap: () => save('dlQuality', q.$1)),
-            ]),
-          ),
-          const Padding(
-            padding: EdgeInsets.fromLTRB(22, 8, 22, 0),
-            child: Text('Bir bölüm yaklaşık: 1080p ≈ 500 MB · 720p ≈ 250 MB · 480p ≈ 120 MB',
-                style: TextStyle(color: Tokens.faint, fontSize: 12)),
-          ),
-          label('OYNATICI'),
-          toggle('Sonraki bölüme geç', 'Bölüm bitince 6 sn sonra sıradaki başlar', s.autoNext, 'autoNext'),
-          toggle('Girişi kendiliğinden atla', 'Kaynak giriş müziğinin yerini biliyorsa', s.skipIntro, 'skipIntro'),
-          label('ALTYAZI BOYUTU'),
-          Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 22),
-            child: Wrap(spacing: 8, children: [
-              for (final x in [(0.8, 'Küçük'), (1.0, 'Normal'), (1.25, 'Büyük'), (1.5, 'Çok büyük')])
-                Pill(x.$2, selected: (s.subScale - x.$1).abs() < 0.01, onTap: () => save('subScale', x.$1)),
-            ]),
-          ),
-          label('UYGULAMA'),
-          ListenableBuilder(
-            listenable: Updater.instance,
-            builder: (_, __) {
-              final i = Updater.instance.info;
-              return SheetRow(
-                label: 'Güncellemeleri denetle',
-                icon: Icons.system_update_rounded,
-                detail: i == null ? '' : (i.newer ? '${i.latest} hazır' : 'sürüm ${i.current}'),
-                onTap: () async {
-                  await Updater.instance.check(force: true, loud: true);
-                  if (Updater.instance.info?.newer ?? false) {
-                    Updater.instance.dismissed = false;
-                    Updater.instance.start();
-                  }
-                },
-              );
-            },
-          ),
-          ListenableBuilder(
-            listenable: ErrorLog.instance,
-            builder: (_, __) => SheetRow(
-              label: 'Hata günlüğü',
-              icon: Icons.bug_report_outlined,
-              detail: '${ErrorLog.instance.items.length}',
-              onTap: () => showErrorLog(ctx),
-            ),
-          ),
-          label('HAKKINDA'),
-          const Padding(
-            padding: EdgeInsets.symmetric(horizontal: 22),
-            child: Text(
-              'aniclitr — açık kaynak (GPL-3.0). Animeler AniList kataloğundan aranır, Türkçe kaynaklardan oynatılır; '
-              'izleme geçmişin ve indirdiklerin yalnız bu telefonda tutulur.',
-              style: TextStyle(color: Tokens.sub, fontSize: 13, height: 1.4),
-            ),
-          ),
-        ]),
-      );
-    }),
-  );
 }
 
 /// Every error the app met, newest first; copy them to share.

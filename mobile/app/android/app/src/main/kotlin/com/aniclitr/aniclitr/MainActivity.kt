@@ -166,6 +166,14 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "version" -> result.success(appVersion())
+                "openUrl" -> {
+                    try {
+                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(call.argument<String>("url") ?: "")))
+                        result.success(null)
+                    } catch (e: Exception) {
+                        result.error("url", e.message, null)
+                    }
+                }
                 "askNotifications" -> {
                     if (Build.VERSION.SDK_INT >= 33 &&
                         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

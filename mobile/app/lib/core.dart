@@ -5,6 +5,7 @@ import 'dart:convert';
 import 'dart:io';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter/services.dart';
 
 import 'errors.dart';
@@ -335,6 +336,40 @@ class Settings {
   Settings copy(String k, Object v) => Settings({...raw, k: v});
 }
 
+class CharacterInfo {
+  CharacterInfo(Map<String, dynamic> m)
+      : name = _str(_map(m['name'])['full']),
+        image = _str(_map(m['image'])['large']),
+        main = _str(m['role']) == 'MAIN',
+        va = _list(m['voiceActors']).isEmpty ? '' : _str(_map(_map(_list(m['voiceActors']).first)['name'])['full']),
+        vaImage = _list(m['voiceActors']).isEmpty ? '' : _str(_map(_map(_list(m['voiceActors']).first)['image'])['large']);
+  final String name;
+  final String image;
+  final bool main;
+  final String va;
+  final String vaImage;
+}
+
+class RelationInfo {
+  RelationInfo(Map<String, dynamic> m)
+      : relation = _str(m['relation']),
+        card = CatalogItem(_map(m['card']));
+  final String relation;
+  final CatalogItem card;
+}
+
+class Extra {
+  Extra(Map<String, dynamic> m)
+      : characters = _list(m['characters']).map((e) => CharacterInfo(_map(e))).toList(),
+        relations = _list(m['relations']).map((e) => RelationInfo(_map(e))).toList(),
+        recommendations = _list(m['recommendations']).map((e) => CatalogItem(_map(e))).toList(),
+        trailer = _str(m['trailer']);
+  final List<CharacterInfo> characters;
+  final List<RelationInfo> relations;
+  final List<CatalogItem> recommendations;
+  final String trailer;
+}
+
 class VariantChoice {
   VariantChoice(this.raw);
   final Map<String, dynamic> raw;
@@ -446,6 +481,9 @@ class Core {
     );
   }
 
+  Future<Extra> extra({int id = 0, int mal = 0, String title = ''}) async =>
+      Extra(_map(await _call('GET', '/api/extra?id=$id&mal=$mal&title=${Uri.encodeQueryComponent(title)}')));
+
   Future<UpdateInfo> checkUpdate({bool force = false}) async =>
       UpdateInfo(_map(await _call('GET', '/api/update${force ? '?force=1' : ''}')));
   Future<UpdateInfo> startUpdate() async => UpdateInfo(_map(await _call('POST', '/api/update/download')));
@@ -531,6 +569,14 @@ class Native {
   /// user must first allow installs from aniclitr).
   static Future<String> installApk(String path) async => (await _ch.invokeMethod<String>('installApk', {'path': path})) ?? '';
 
+  static Future<void> openUrl(String url) async {
+    try {
+      await _ch.invokeMethod('openUrl', {'url': url});
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Bağlantı açılamadı');
+    }
+  }
+
   static Future<void> askNotifications() async {
     try {
       await _ch.invokeMethod('askNotifications');
@@ -591,6 +637,8 @@ class Downloads extends ChangeNotifier {
 
   int _idle = 0;
   Future<void> _tick() async {
+    final busy = info.active > 0 || info.jobs.any((j) => j.isQueued);
+    if (!busy && WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
     // quick while busy, every 5 s when idle
     if (info.active == 0 && !info.jobs.any((j) => j.isQueued) && (_idle++ % 5) != 0) return;
     await refresh();

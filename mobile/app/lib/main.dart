@@ -12,6 +12,7 @@ import 'home.dart';
 import 'library.dart';
 import 'liquid.dart';
 import 'search.dart';
+import 'settings.dart';
 import 'updater.dart';
 
 void main() {
@@ -78,13 +79,13 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _tab = 0;
 
-  static const _pages = [HomePage(), SearchPage(), DownloadsPage(), LibraryPage()];
+  static const _pages = [HomePage(), SearchPage(), LibraryPage(), DownloadsPage(), SettingsPage()];
 
   void _go(int i) {
     if (i == _tab) return;
     setState(() => _tab = i);
-    if (i == 0 || i == 3) Library.instance.refresh();
-    if (i == 2) Downloads.instance.refresh();
+    if (i == 0 || i == 2) Library.instance.refresh();
+    if (i == 3) Downloads.instance.refresh();
   }
 
   @override
@@ -128,10 +129,11 @@ class _ShellState extends State<Shell> {
                     index: _tab,
                     onChanged: _go,
                     tabs: [
-                      const LiquidTab(Icons.auto_awesome_rounded, 'Keşfet'),
+                      const LiquidTab(Icons.home_rounded, 'Keşfet'),
                       const LiquidTab(Icons.search_rounded, 'Ara'),
+                      const LiquidTab(Icons.menu_book_rounded, 'Kitaplık'),
                       LiquidTab(Icons.download_rounded, 'İndirilenler', badge: busy),
-                      const LiquidTab(Icons.video_library_rounded, 'Kitaplık'),
+                      const LiquidTab(Icons.settings_rounded, 'Ayarlar'),
                     ],
                   );
                 },

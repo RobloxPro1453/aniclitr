@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'core.dart';
 import 'errors.dart';
 import 'glass.dart';
+import 'home.dart';
 import 'motion.dart';
 import 'picker.dart';
 import 'player.dart';
@@ -49,7 +50,12 @@ class DetailPage extends StatefulWidget {
 
 class _DetailPageState extends State<DetailPage> {
   final _scroll = ScrollController();
-  double _offset = 0;
+  // the scroll offset drives only the backdrop and the pull-to-close shrink
+  final _off = ValueNotifier<double>(0);
+  int _tab = 0; // 0 bölümler, 1 detaylar, 2 ilgili
+  Extra? _extra;
+  Object? _extraErr;
+  bool _extraBusy = false;
 
   List<Anime>? _sources;
   int _src = 0;
@@ -76,7 +82,7 @@ class _DetailPageState extends State<DetailPage> {
   @override
   void initState() {
     super.initState();
-    _scroll.addListener(() => setState(() => _offset = _scroll.offset));
+    _scroll.addListener(() => _off.value = _scroll.offset);
     Downloads.instance.addListener(_onDownloads);
     _findSources();
   }
@@ -85,6 +91,7 @@ class _DetailPageState extends State<DetailPage> {
   void dispose() {
     Downloads.instance.removeListener(_onDownloads);
     _scroll.dispose();
+    _off.dispose();
     super.dispose();
   }
 
@@ -515,68 +522,331 @@ class _DetailPageState extends State<DetailPage> {
     final a = _catalog;
     final tt = Theme.of(context).textTheme;
     final backdrop = item.banner.isNotEmpty ? item.banner : a.poster;
-    // stretch on pull-down, drift and fade on scroll
-    final pull = (-_offset).clamp(0.0, 200.0);
-    final drift = _offset.clamp(0.0, 400.0);
-    final shrink = (pull / 220).clamp(0.0, 1.0);
-    return Scaffold(
-      backgroundColor: Colors.black,
-      body: Transform.scale(
-        scale: 1 - shrink * 0.12,
-        child: ClipRRect(
-          borderRadius: BorderRadius.circular(shrink * 38),
-          child: Ambient(
-            color: parseHex(item.color),
-            child: Stack(children: [
-              Positioned(
-                top: -drift * 0.45,
-                left: 0,
-                right: 0,
-                height: 380 + top + pull,
-                child: Opacity(
-                  opacity: (1 - drift / 420).clamp(0.0, 1.0),
-                  child: ShaderMask(
-                    shaderCallback: (r) => const LinearGradient(
-                      begin: Alignment.topCenter,
-                      end: Alignment.bottomCenter,
-                      colors: [Colors.white, Colors.transparent],
-                    ).createShader(r),
-                    blendMode: BlendMode.dstIn,
-                    child: ImageFiltered(
-                      imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                      child: Opacity(opacity: 0.6, child: Poster(backdrop, radius: 0)),
-                    ),
-                  ),
-                ),
-              ),
-              NotificationListener<ScrollUpdateNotification>(
-                onNotification: _onScroll,
-                child: CustomScrollView(
-                  controller: _scroll,
-                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-                  slivers: [
-                    SliverToBoxAdapter(child: _header(top, tt)),
-                    SliverToBoxAdapter(child: _actions()),
-                    if (a.description.isNotEmpty) SliverToBoxAdapter(child: _description(tt)),
+    final page = Ambient(
+      color: parseHex(item.color),
+      child: Stack(children: [
+        // the banner: stretches on pull-down, drifts and fades on scroll
+        ValueListenableBuilder<double>(
+          valueListenable: _off,
+          builder: (_, off, child) {
+            final pull = (-off).clamp(0.0, 200.0).toDouble();
+            final drift = off.clamp(0.0, 400.0).toDouble();
+            return Positioned(
+              top: -drift * 0.45,
+              left: 0,
+              right: 0,
+              height: 400 + top + pull,
+              child: Opacity(opacity: (1 - drift / 420).clamp(0.0, 1.0).toDouble(), child: child),
+            );
+          },
+          child: RepaintBoundary(
+            child: ShaderMask(
+              shaderCallback: (r) => const LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [Colors.white, Color(0xAAFFFFFF), Colors.transparent],
+                stops: [0, 0.55, 1],
+              ).createShader(r),
+              blendMode: BlendMode.dstIn,
+              child: Opacity(opacity: 0.75, child: Poster(backdrop, radius: 0)),
+            ),
+          ),
+        ),
+        NotificationListener<ScrollUpdateNotification>(
+          onNotification: _onScroll,
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 900),
+              child: CustomScrollView(
+                controller: _scroll,
+                physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                slivers: [
+                  SliverToBoxAdapter(child: _header(top, tt)),
+                  SliverToBoxAdapter(child: _actions()),
+                  if (a.description.isNotEmpty) SliverToBoxAdapter(child: _description(tt)),
+                  SliverToBoxAdapter(child: _tabSwitch()),
+                  if (_tab == 0) ...[
                     SliverToBoxAdapter(child: _sourcePicker(tt)),
                     if (_opened != null && _opened!.seasons.length > 1) SliverToBoxAdapter(child: _seasonPicker()),
                     ..._episodeList(tt),
-                    SliverToBoxAdapter(child: SizedBox(height: 40 + bottom + (_selecting ? 80 : 0))),
-                  ],
-                ),
+                  ] else if (_tab == 1)
+                    ..._detailsTab(tt)
+                  else
+                    ..._relatedTab(tt),
+                  SliverToBoxAdapter(child: SizedBox(height: 40 + bottom + (_selecting ? 80 : 0))),
+                ],
               ),
-              Positioned(
-                top: top + 8,
-                left: 14,
-                child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
-              ),
-              if (_selecting) _selectionBar(bottom),
-              if (_preparing != null) _preparingOverlay(tt),
-            ]),
+            ),
           ),
         ),
+        Positioned(
+          top: top + 8,
+          left: 14,
+          child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
+        ),
+        if (_selecting) _selectionBar(bottom),
+        if (_preparing != null) _preparingOverlay(tt),
+      ]),
+    );
+    return Scaffold(
+      backgroundColor: Colors.black,
+      body: ValueListenableBuilder<double>(
+        valueListenable: _off,
+        child: page,
+        builder: (_, off, child) {
+          final shrink = ((-off).clamp(0.0, 220.0) / 220).toDouble();
+          if (shrink == 0) return child!;
+          return Transform.scale(
+            scale: 1 - shrink * 0.12,
+            child: ClipRRect(borderRadius: BorderRadius.circular(shrink * 38), child: child),
+          );
+        },
       ),
     );
+  }
+
+  // ---- the three tabs ----
+
+  Widget _tabSwitch() {
+    const labels = ['Bölümler', 'Detaylar', 'İlgili'];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tokens.pad, 24, Tokens.pad, 0),
+      child: Glass(
+        radius: 100,
+        padding: const EdgeInsets.all(4),
+        child: LayoutBuilder(builder: (context, c) {
+          final w = c.maxWidth / labels.length;
+          return SizedBox(
+            height: 40,
+            child: Stack(children: [
+              AnimatedPositioned(
+                duration: const Duration(milliseconds: 420),
+                curve: Curves.easeOutBack,
+                left: w * _tab,
+                width: w,
+                top: 0,
+                bottom: 0,
+                child: DecoratedBox(
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(100),
+                    gradient: LinearGradient(colors: [Tokens.accent2.withValues(alpha: 0.5), Tokens.accent.withValues(alpha: 0.3)]),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.3)),
+                    boxShadow: [BoxShadow(color: Tokens.accent2.withValues(alpha: 0.3), blurRadius: 14)],
+                  ),
+                ),
+              ),
+              Row(children: [
+                for (var i = 0; i < labels.length; i++)
+                  Expanded(
+                    child: GestureDetector(
+                      behavior: HitTestBehavior.opaque,
+                      onTap: () {
+                        if (i == _tab) return;
+                        HapticFeedback.selectionClick();
+                        setState(() => _tab = i);
+                        if (i > 0) _loadExtra();
+                      },
+                      child: Center(
+                        child: AnimatedDefaultTextStyle(
+                          duration: const Duration(milliseconds: 250),
+                          style: TextStyle(
+                            color: i == _tab ? Tokens.ink : Tokens.sub,
+                            fontWeight: i == _tab ? FontWeight.w700 : FontWeight.w500,
+                            fontSize: 14,
+                          ),
+                          child: Text(labels[i]),
+                        ),
+                      ),
+                    ),
+                  ),
+              ]),
+            ]),
+          );
+        }),
+      ),
+    );
+  }
+
+  Future<void> _loadExtra() async {
+    if (_extra != null || _extraBusy) return;
+    setState(() {
+      _extraBusy = true;
+      _extraErr = null;
+    });
+    final c = _catalog;
+    final id = c.source == 'anilist' ? int.tryParse(c.id) ?? 0 : 0;
+    final mal = c.malId != 0 ? c.malId : (_opened?.malId ?? 0);
+    try {
+      final x = await Core.instance.extra(id: id, mal: mal, title: c.title);
+      if (mounted) setState(() => _extra = x);
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'Detaylar', quiet: true);
+      if (mounted) setState(() => _extraErr = e);
+    } finally {
+      if (mounted) setState(() => _extraBusy = false);
+    }
+  }
+
+  List<Widget> _extraState() {
+    if (_extraErr != null) {
+      return [SliverToBoxAdapter(child: Notice('$_extraErr', onRetry: _loadExtra))];
+    }
+    return const [
+      SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: Spinner(size: 20)))),
+    ];
+  }
+
+  List<Widget> _detailsTab(TextTheme tt) {
+    final item = widget.item;
+    final a = _catalog;
+    final facts = <(String, String)>[
+      if (a.kind.isNotEmpty) ('Tür', a.kind),
+      if (item.season.isNotEmpty) ('Sezon', item.season) else if (a.year > 0) ('Yıl', '${a.year}'),
+      if (item.studio.isNotEmpty) ('Stüdyo', item.studio),
+      if (a.epCount > 0) ('Bölüm', '${a.epCount}'),
+      if (item.score > 0) ('Puan', (item.score / 10).toStringAsFixed(1)),
+      if (a.genres.isNotEmpty) ('Türler', a.genres.join(', ')),
+    ];
+    final x = _extra;
+    return [
+      if (facts.isNotEmpty)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(Tokens.pad, 20, Tokens.pad, 0),
+            child: Glass(
+              radius: 20,
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 6),
+              child: Column(children: [
+                for (var i = 0; i < facts.length; i++) ...[
+                  if (i > 0) const Divider(height: 1, color: Color(0x1AFFFFFF)),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 11),
+                    child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      SizedBox(width: 80, child: Text(facts[i].$1, style: tt.bodySmall)),
+                      Expanded(child: Text(facts[i].$2, style: const TextStyle(color: Tokens.ink, fontSize: 14.5))),
+                    ]),
+                  ),
+                ],
+              ]),
+            ),
+          ),
+        ),
+      if (x == null)
+        ..._extraState()
+      else ...[
+        if (x.trailer.isNotEmpty)
+          SliverToBoxAdapter(
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(Tokens.pad, 14, Tokens.pad, 0),
+              child: Pressable(
+                scale: 0.97,
+                onTap: () => Native.openUrl(x.trailer),
+                child: Glass(
+                  radius: 20,
+                  padding: const EdgeInsets.all(14),
+                  child: Row(children: [
+                    Container(
+                      width: 44,
+                      height: 44,
+                      decoration: BoxDecoration(shape: BoxShape.circle, color: Tokens.bad.withValues(alpha: 0.85)),
+                      child: const Icon(Icons.play_arrow_rounded, color: Colors.white, size: 28),
+                    ),
+                    const SizedBox(width: 14),
+                    const Expanded(
+                        child: Text('Fragmanı izle', style: TextStyle(color: Tokens.ink, fontWeight: FontWeight.w700, fontSize: 16))),
+                    const Icon(Icons.open_in_new_rounded, color: Tokens.faint, size: 18),
+                  ]),
+                ),
+              ),
+            ),
+          ),
+        if (x.characters.isNotEmpty) ...[
+          sectionTitle(context, 'Karakterler ve seslendirenler'),
+          SliverToBoxAdapter(
+            child: SizedBox(
+              height: 262,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                physics: const BouncingScrollPhysics(),
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
+                itemCount: x.characters.length,
+                separatorBuilder: (_, __) => const SizedBox(width: 12),
+                itemBuilder: (_, i) => Appear(index: i, child: _CharacterCard(c: x.characters[i])),
+              ),
+            ),
+          ),
+        ] else
+          const SliverToBoxAdapter(
+            child: Padding(
+                padding: EdgeInsets.only(top: 20), child: Notice('Karakter bilgisi bulunamadı.', icon: Icons.people_outline_rounded)),
+          ),
+      ],
+    ];
+  }
+
+  List<Widget> _relatedTab(TextTheme tt) {
+    final x = _extra;
+    if (x == null) return _extraState();
+    if (x.relations.isEmpty && x.recommendations.isEmpty) {
+      return const [SliverToBoxAdapter(child: Notice('İlgili yapım bulunamadı.', icon: Icons.hub_outlined))];
+    }
+    final cols = MediaQuery.sizeOf(context).width >= 600 ? 5 : 3;
+    return [
+      if (x.relations.isNotEmpty) ...[
+        sectionTitle(context, 'Serinin diğerleri'),
+        SliverToBoxAdapter(
+          child: SizedBox(
+            height: 250,
+            child: ListView.separated(
+              scrollDirection: Axis.horizontal,
+              physics: const BouncingScrollPhysics(),
+              padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
+              itemCount: x.relations.length,
+              separatorBuilder: (_, __) => const SizedBox(width: 12),
+              itemBuilder: (_, i) {
+                final r = x.relations[i];
+                return SizedBox(
+                  width: 128,
+                  child: Appear(
+                    index: i,
+                    child: PosterTile(
+                      item: r.card,
+                      tag: 'rel-${r.card.anime.key}',
+                      badge: Glass(
+                        radius: 100,
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                        child: Text(r.relation, style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Tokens.ink)),
+                      ),
+                    ),
+                  ),
+                );
+              },
+            ),
+          ),
+        ),
+      ],
+      if (x.recommendations.isNotEmpty) ...[
+        sectionTitle(context, 'Bunu sevenler bunları da izledi'),
+        SliverPadding(
+          padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
+          sliver: SliverGrid(
+            gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+              crossAxisCount: cols,
+              mainAxisSpacing: 18,
+              crossAxisSpacing: 12,
+              childAspectRatio: 0.52,
+            ),
+            delegate: SliverChildBuilderDelegate(
+              (_, i) => Appear(
+                index: i % 9,
+                child: PosterTile(item: x.recommendations[i], tag: 'rec-${x.recommendations[i].anime.key}'),
+              ),
+              childCount: x.recommendations.length,
+            ),
+          ),
+        ),
+      ],
+    ];
   }
 
   bool _onScroll(ScrollUpdateNotification n) {
@@ -1054,6 +1324,59 @@ class _DetailPageState extends State<DetailPage> {
           ),
         ),
       ),
+    );
+  }
+}
+
+class _CharacterCard extends StatelessWidget {
+  const _CharacterCard({required this.c});
+  final CharacterInfo c;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: 132,
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        SizedBox(
+          height: 170,
+          width: 132,
+          child: Stack(fit: StackFit.expand, children: [
+            Poster(c.image, radius: 18),
+            if (c.vaImage.isNotEmpty)
+              Positioned(
+                right: 6,
+                bottom: 6,
+                child: Container(
+                  width: 44,
+                  height: 44,
+                  decoration: BoxDecoration(
+                    shape: BoxShape.circle,
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.8), width: 1.5),
+                    boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 10)],
+                  ),
+                  child: ClipOval(child: Poster(c.vaImage, radius: 0)),
+                ),
+              ),
+            if (c.main)
+              Positioned(
+                left: 6,
+                top: 6,
+                child: Glass(
+                  radius: 100,
+                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                  child: const Text('Ana', style: TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Tokens.ink)),
+                ),
+              ),
+          ]),
+        ),
+        const SizedBox(height: 8),
+        Text(c.name,
+            maxLines: 1,
+            overflow: TextOverflow.ellipsis,
+            style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w600, fontSize: 13.5)),
+        if (c.va.isNotEmpty)
+          Text(c.va, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Tokens.faint, fontSize: 12)),
+      ]),
     );
   }
 }

@@ -58,6 +58,7 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
   double _rate = 1;
   BoxFit _fit = BoxFit.contain;
   SubtitleTrack _sub = SubtitleTrack.no();
+  double _subDelay = 0; // seconds; + shows subtitles later
 
   bool _controls = true;
   bool _locked = false;
@@ -179,6 +180,13 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
         if (mounted) setState(() => _resumeShown = false);
       });
     }
+  }
+
+  Future<void> _setSubDelay(double v) async {
+    _subDelay = (v * 10).round() / 10;
+    final pl = _player.platform;
+    if (pl is NativePlayer) await pl.setProperty('sub-delay', _subDelay.toStringAsFixed(2));
+    if (mounted) setState(() {});
   }
 
   void _setSub(SubtitleTrack t) {
@@ -470,6 +478,14 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
                   Pill(s.$2,
                       selected: (_settings.subScale - s.$1).abs() < 0.01,
                       onTap: () => upd(() => _saveSettings(_settings.copy('subScale', s.$1)))),
+              ]),
+              _sheetLabel('Altyazı zamanlaması  ·  ${_subDelay >= 0 ? '+' : ''}${_subDelay.toStringAsFixed(1)} sn'),
+              Wrap(spacing: 8, runSpacing: 8, children: [
+                Pill('−0,5', onTap: () => upd(() => _setSubDelay(_subDelay - 0.5))),
+                Pill('−0,1', onTap: () => upd(() => _setSubDelay(_subDelay - 0.1))),
+                Pill('Sıfırla', selected: _subDelay == 0, onTap: () => upd(() => _setSubDelay(0))),
+                Pill('+0,1', onTap: () => upd(() => _setSubDelay(_subDelay + 0.1))),
+                Pill('+0,5', onTap: () => upd(() => _setSubDelay(_subDelay + 0.5))),
               ]),
               if (audio.length > 1) ...[
                 _sheetLabel('Ses'),

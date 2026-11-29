@@ -114,6 +114,7 @@ func (s *Server) Handler() http.Handler {
 		s.routesUpdate(mux)
 	}
 	s.routesVariants(mux)
+	s.routesExtra(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token != "" && r.Header.Get("X-Token") != s.Token {
 			http.Error(w, "yetkisiz", http.StatusUnauthorized)
