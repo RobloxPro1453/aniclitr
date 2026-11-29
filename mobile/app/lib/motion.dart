@@ -1,15 +1,26 @@
-// Motion that follows the finger: a page route you can drag back from
-// anywhere (not just the edge), with the page underneath sliding in parallax
-// and dimming; and list items that sink into depth as they leave the screen.
+// Motion that follows the finger: pages grow out of the card you tapped and
+// shrink back into it (drag from anywhere to close), and list items sink into
+// depth as they leave the screen.
 import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/physics.dart';
 import 'package:flutter/services.dart';
 
+/// The on-screen rectangle of [context]'s widget (the tapped card).
+Rect? rectOf(BuildContext context) {
+  final box = context.findRenderObject();
+  if (box is! RenderBox || !box.hasSize || !box.attached) return null;
+  return box.localToGlobal(Offset.zero) & box.size;
+}
+
+/// A page that grows out of the card you tapped and shrinks back into it
+/// when it closes — like opening an app from the home screen. Drag it from
+/// anywhere to shrink it back with your finger.
 class ElasticRoute<T> extends PageRoute<T> {
-  ElasticRoute({required this.builder, super.settings});
+  ElasticRoute({required this.builder, this.origin, super.settings});
   final WidgetBuilder builder;
+  final Rect? origin;
 
   @override
   Color? get barrierColor => null;
@@ -35,14 +46,15 @@ class ElasticRoute<T> extends PageRoute<T> {
 
   void _dragUpdate(double fraction) {
     final c = controller;
-    if (c != null) c.value = (c.value - fraction).clamp(0.0, 1.0);
+    // resistance: the page shrinks slower than the finger moves
+    if (c != null) c.value = (c.value - fraction * 0.55).clamp(0.0, 1.0);
   }
 
   void _dragEnd(double velocity) {
     final c = controller!;
     final nav = navigator!;
     // flicked right, or let go past ~40%: leave; otherwise spring back
-    final leave = velocity > 0.9 || (c.value < 0.6 && velocity > -0.9);
+    final leave = velocity > 0.7 || (c.value < 0.8 && velocity > -0.7);
     if (leave) {
       HapticFeedback.lightImpact();
       nav.pop();
@@ -67,31 +79,38 @@ class ElasticRoute<T> extends PageRoute<T> {
   @override
   Widget buildTransitions(BuildContext context, Animation<double> animation, Animation<double> secondaryAnimation, Widget child) {
     final gesture = navigator?.userGestureInProgress ?? false;
-    // while the finger drives it the page tracks 1:1; otherwise it eases
-    final enter =
-        gesture ? animation : CurvedAnimation(parent: animation, curve: Curves.fastEaseInToSlowEaseOut, reverseCurve: Curves.easeInCubic);
-    final under = gesture ? secondaryAnimation : CurvedAnimation(parent: secondaryAnimation, curve: Curves.fastEaseInToSlowEaseOut);
+    // the finger drives it 1:1; otherwise a soft spring-like ease
+    final enter = gesture ? animation : CurvedAnimation(parent: animation, curve: Curves.easeOutQuart, reverseCurve: Curves.easeInOutCubic);
+    final under = CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic);
     return AnimatedBuilder(
       animation: Listenable.merge([enter, under]),
       builder: (context, _) {
-        final w = MediaQuery.sizeOf(context).width;
-        final t = enter.value; // 0 → off to the right, 1 → in place
-        final cover = under.value; // 1 → another page sits on top of this one
-        return Transform.translate(
-          offset: Offset(-w * 0.3 * cover, 0),
-          child: Stack(children: [
-            Transform.translate(
-              offset: Offset(w * (1 - t), 0),
-              child: DecoratedBox(
-                decoration: BoxDecoration(
-                  boxShadow: [BoxShadow(color: Colors.black.withValues(alpha: 0.45 * t), blurRadius: 30, offset: const Offset(-8, 0))],
-                ),
-                child: _BackDrag(route: this, child: child),
-              ),
-            ),
-            if (cover > 0) Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: 0.38 * cover)))),
-          ]),
+        final size = MediaQuery.sizeOf(context);
+        final full = Offset.zero & size;
+        final t = enter.value.clamp(0.0, 1.0);
+        // from the card (or a small centred card when the origin is unknown)
+        final from = origin ?? Rect.fromCenter(center: full.center, width: size.width * 0.6, height: size.height * 0.4);
+        final s0 = (from.width / size.width).clamp(0.2, 1.0);
+        final scale = s0 + (1 - s0) * t;
+        final center = Offset.lerp(from.center, full.center, t)!;
+        final radius = 28 * (1 - t) / scale;
+        // a page covered by another one sinks back a little and dims
+        final cover = under.value;
+        Widget page = _BackDrag(route: this, child: child);
+        page = ClipRRect(borderRadius: BorderRadius.circular(radius), child: page);
+        page = Opacity(opacity: (t * 2.2).clamp(0.0, 1.0), child: page);
+        page = Transform(
+          transform: Matrix4.identity()
+            ..translateByDouble(center.dx - full.center.dx, center.dy - full.center.dy, 0, 1)
+            ..translateByDouble(full.center.dx, full.center.dy, 0, 1)
+            ..scaleByDouble(scale * (1 - cover * 0.06), scale * (1 - cover * 0.06), 1, 1)
+            ..translateByDouble(-full.center.dx, -full.center.dy, 0, 1),
+          child: page,
         );
+        return Stack(children: [
+          page,
+          if (cover > 0) Positioned.fill(child: IgnorePointer(child: ColoredBox(color: Colors.black.withValues(alpha: 0.35 * cover)))),
+        ]);
       },
     );
   }

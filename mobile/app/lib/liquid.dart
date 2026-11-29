@@ -207,6 +207,7 @@ class _BarPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final rect = Offset.zero & size;
     final r = RRect.fromRectAndRadius(rect, Radius.circular(size.height / 2));
+    canvas.drawRRect(r, Paint()..color = const Color(0x8C0B0C16));
     canvas.drawRRect(
       r,
       Paint()

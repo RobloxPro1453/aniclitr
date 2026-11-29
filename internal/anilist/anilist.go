@@ -418,7 +418,7 @@ recommendations(sort:RATING_DESC,perPage:12){nodes{mediaRecommendation{` + media
 	return res.Media.Media, recs, nil
 }
 
-const relationNodeFields = `id idMal title{romaji english native} synonyms format episodes seasonYear isAdult`
+const relationNodeFields = `id idMal title{romaji english native} synonyms format episodes seasonYear isAdult coverImage{extraLarge large color} bannerImage averageScore trailer{id site}`
 
 // ByIDWithRelations fetches an AniList Media node and its anime relations by AniList ID.
 func ByIDWithRelations(ctx context.Context, id int) (Media, []RelationEdge, error) {

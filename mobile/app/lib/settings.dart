@@ -126,7 +126,10 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Text(title.toUpperCase(),
                   style: const TextStyle(color: Tokens.faint, fontSize: 12, fontWeight: FontWeight.w700, letterSpacing: 1)),
             ),
-            Glass(radius: 20, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)),
+            SizedBox(
+              width: double.infinity,
+              child: Glass(radius: 20, child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: children)),
+            ),
           ]),
         ),
       );

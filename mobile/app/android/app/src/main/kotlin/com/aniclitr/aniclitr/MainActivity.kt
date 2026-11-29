@@ -141,12 +141,13 @@ class MainActivity : FlutterActivity() {
                 "keepAlive" -> {
                     val on = call.argument<Boolean>("on") ?: false
                     val text = call.argument<String>("text") ?: ""
+                    val pct = call.argument<Int>("pct") ?: -1
                     try {
                         if (on) {
                             if (DownloadService.running) {
-                                DownloadService.update(this, text)
+                                DownloadService.update(this, text, pct)
                             } else {
-                                val i = Intent(this, DownloadService::class.java).putExtra("text", text)
+                                val i = Intent(this, DownloadService::class.java).putExtra("text", text).putExtra("pct", pct)
                                 if (Build.VERSION.SDK_INT >= 26) startForegroundService(i) else startService(i)
                             }
                         } else {

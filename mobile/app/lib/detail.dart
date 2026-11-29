@@ -872,6 +872,7 @@ class _DetailPageState extends State<DetailPage> {
         Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
           Hero(
             tag: widget.heroTag,
+            flightShuttleBuilder: posterShuttle,
             child: SizedBox(
               width: 122,
               height: 174,

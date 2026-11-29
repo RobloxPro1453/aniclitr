@@ -7,7 +7,8 @@ import 'motion.dart';
 import 'updater.dart';
 
 void openDetail(BuildContext context, CatalogItem item, String heroTag, {ContinueItem? resume}) {
-  Navigator.of(context).push(ElasticRoute(builder: (_) => DetailPage(item: item, heroTag: heroTag, resume: resume)));
+  Navigator.of(context)
+      .push(ElasticRoute(origin: rectOf(context), builder: (_) => DetailPage(item: item, heroTag: heroTag, resume: resume)));
 }
 
 class HomePage extends StatefulWidget {
@@ -231,7 +232,7 @@ class ContinueCard extends StatelessWidget {
         child: ClipRRect(
           borderRadius: BorderRadius.circular(20),
           child: Stack(fit: StackFit.expand, children: [
-            Hero(tag: tag, child: Poster(c.anime.poster, radius: 0)),
+            Hero(tag: tag, flightShuttleBuilder: posterShuttle, child: Poster(c.anime.poster, radius: 0)),
             const DecoratedBox(
               decoration: BoxDecoration(
                 gradient: LinearGradient(
@@ -315,7 +316,10 @@ class _HeroCard extends StatelessWidget {
                   radius: 20,
                   padding: const EdgeInsets.all(10),
                   child: Row(children: [
-                    Hero(tag: tag, child: SizedBox(width: 46, height: 64, child: Poster(item.anime.poster, radius: 10))),
+                    Hero(
+                        tag: tag,
+                        flightShuttleBuilder: posterShuttle,
+                        child: SizedBox(width: 46, height: 64, child: Poster(item.anime.poster, radius: 10))),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
@@ -362,6 +366,7 @@ class PosterTile extends StatelessWidget {
           child: Stack(fit: StackFit.expand, children: [
             Hero(
               tag: tag,
+              flightShuttleBuilder: posterShuttle,
               child: DecoratedBox(
                 decoration: BoxDecoration(
                   borderRadius: BorderRadius.circular(Tokens.radiusSm),

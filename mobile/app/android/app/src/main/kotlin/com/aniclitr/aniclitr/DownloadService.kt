@@ -21,7 +21,9 @@ class DownloadService : Service() {
         @Volatile
         var running = false
 
-        private fun build(ctx: Context, text: String): Notification {
+        // A Live Update (Android 16+): OEM islands such as vivo Origin Island,
+        // and the status bar chip, show it with its short text ("%45").
+        private fun build(ctx: Context, text: String, pct: Int): Notification {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
             if (Build.VERSION.SDK_INT >= 26 && nm.getNotificationChannel(CHANNEL) == null) {
                 nm.createNotificationChannel(NotificationChannel(CHANNEL, "İndirmeler", NotificationManager.IMPORTANCE_LOW))
@@ -38,25 +40,31 @@ class DownloadService : Service() {
                 @Suppress("DEPRECATION")
                 Notification.Builder(ctx)
             }
-            return b.setContentTitle("aniclitr indiriyor")
+            b.setContentTitle("aniclitr indiriyor")
                 .setContentText(text)
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true)
                 .setOnlyAlertOnce(true)
                 .setContentIntent(open)
-                .build()
+                .setCategory(Notification.CATEGORY_PROGRESS)
+            if (pct >= 0) b.setProgress(100, pct, false) else b.setProgress(0, 0, true)
+            val extras = android.os.Bundle()
+            extras.putBoolean("android.requestPromotedOngoing", true)
+            extras.putString("android.shortCriticalText", if (pct >= 0) "%$pct" else "↓")
+            b.addExtras(extras)
+            return b.build()
         }
 
-        fun update(ctx: Context, text: String) {
+        fun update(ctx: Context, text: String, pct: Int) {
             val nm = ctx.getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
-            nm.notify(ID, build(ctx, text))
+            nm.notify(ID, build(ctx, text, pct))
         }
     }
 
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        val n = build(this, intent?.getStringExtra("text") ?: "")
+        val n = build(this, intent?.getStringExtra("text") ?: "", intent?.getIntExtra("pct", -1) ?: -1)
         if (Build.VERSION.SDK_INT >= 29) {
             startForeground(ID, n, ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC)
         } else {

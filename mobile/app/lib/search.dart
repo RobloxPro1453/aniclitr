@@ -183,7 +183,7 @@ class _ResultRow extends StatelessWidget {
         radius: 20,
         padding: const EdgeInsets.all(10),
         child: Row(children: [
-          Hero(tag: tag, child: SizedBox(width: 60, height: 86, child: Poster(a.poster, radius: 11))),
+          Hero(tag: tag, flightShuttleBuilder: posterShuttle, child: SizedBox(width: 60, height: 86, child: Poster(a.poster, radius: 11))),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

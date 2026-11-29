@@ -141,7 +141,10 @@ class _LibRow extends StatelessWidget {
         radius: 22,
         padding: const EdgeInsets.all(10),
         child: Row(children: [
-          Hero(tag: tag, child: SizedBox(width: 62, height: 88, child: Poster(item.poster, radius: 12))),
+          Hero(
+              tag: tag,
+              flightShuttleBuilder: posterShuttle,
+              child: SizedBox(width: 62, height: 88, child: Poster(item.poster, radius: 12))),
           const SizedBox(width: 14),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

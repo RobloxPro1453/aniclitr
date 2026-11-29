@@ -249,11 +249,12 @@ class _ShowCard extends StatelessWidget {
     final size = jobs.fold<int>(0, (s, x) => s + x.total);
     final tag = 'dl-${j.animeKey}';
     return Pressable(
-      onTap: () => Navigator.of(context).push(ElasticRoute(builder: (_) => ShowDownloadsPage(animeKey: j.animeKey, heroTag: tag))),
+      onTap: () => Navigator.of(context)
+          .push(ElasticRoute(origin: rectOf(context), builder: (_) => ShowDownloadsPage(animeKey: j.animeKey, heroTag: tag))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
-            Hero(tag: tag, child: Poster(j.poster, radius: 18)),
+            Hero(tag: tag, flightShuttleBuilder: posterShuttle, child: Poster(j.poster, radius: 18)),
             Positioned(
               left: 8,
               bottom: 8,
@@ -357,7 +358,10 @@ class ShowDownloadsPage extends StatelessWidget {
                     child: Padding(
                       padding: EdgeInsets.fromLTRB(Tokens.pad, top + 70, Tokens.pad, 18),
                       child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                        Hero(tag: heroTag, child: SizedBox(width: 104, height: 148, child: Poster(j.poster))),
+                        Hero(
+                            tag: heroTag,
+                            flightShuttleBuilder: posterShuttle,
+                            child: SizedBox(width: 104, height: 148, child: Poster(j.poster))),
                         const SizedBox(width: 16),
                         Expanded(
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

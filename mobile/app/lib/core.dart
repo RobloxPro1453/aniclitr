@@ -557,9 +557,9 @@ class Core {
 class Native {
   static const _ch = MethodChannel('aniclitr/native');
 
-  static Future<void> keepAlive(bool on, {String text = ''}) async {
+  static Future<void> keepAlive(bool on, {String text = '', int pct = -1}) async {
     try {
-      await _ch.invokeMethod('keepAlive', {'on': on, 'text': text});
+      await _ch.invokeMethod('keepAlive', {'on': on, 'text': text, 'pct': pct});
     } catch (e) {
       ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
     }
@@ -654,7 +654,7 @@ class Downloads extends ChangeNotifier {
         final pct = run.isEmpty ? 0 : (run.map((j) => j.frac).reduce((a, b) => a + b) / run.length * 100).round();
         final text = '${busy.length} bölüm · %$pct';
         _alive = true;
-        await Native.keepAlive(true, text: text);
+        await Native.keepAlive(true, text: text, pct: run.isEmpty ? -1 : pct);
       } else if (_alive) {
         _alive = false;
         await Native.keepAlive(false);

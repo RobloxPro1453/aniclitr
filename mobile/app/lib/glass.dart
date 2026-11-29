@@ -295,6 +295,15 @@ class Appear extends StatelessWidget {
   }
 }
 
+int _bucket(double px) => px <= 360 ? 360 : (px <= 720 ? 720 : 1280);
+
+/// Hero flights carry the picture already on screen (no blank frame while
+/// the destination decodes its own copy).
+Widget posterShuttle(BuildContext flight, Animation<double> a, HeroFlightDirection dir, BuildContext from, BuildContext to) {
+  final hero = (dir == HeroFlightDirection.push ? from.widget : to.widget) as Hero;
+  return hero.child;
+}
+
 /// A poster image with a quiet placeholder and fade-in; local files too.
 class Poster extends StatelessWidget {
   const Poster(this.url, {super.key, this.radius = Tokens.radiusSm, this.fit = BoxFit.cover});
@@ -311,7 +320,7 @@ class Poster extends StatelessWidget {
       child: url.isEmpty
           ? empty
           : LayoutBuilder(builder: (context, c) {
-              final w = c.maxWidth.isFinite ? (c.maxWidth * dpr).round() : null;
+              final w = c.maxWidth.isFinite ? _bucket(c.maxWidth * dpr) : null;
               return Image.network(
                 url,
                 fit: fit,
