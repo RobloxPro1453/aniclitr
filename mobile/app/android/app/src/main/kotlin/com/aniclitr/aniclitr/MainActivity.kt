@@ -1,9 +1,15 @@
 package com.aniclitr.aniclitr
 
 import android.Manifest
+import android.annotation.SuppressLint
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageInstaller
 import android.content.pm.PackageManager
+import android.net.Uri
 import android.media.AudioManager
 import android.os.Build
 import android.provider.Settings
@@ -19,6 +25,96 @@ import kotlin.math.roundToInt
 // hands Flutter its loopback port and token; also the small phone things
 // Flutter has no API for: brightness, volume, keeping downloads alive.
 class MainActivity : FlutterActivity() {
+    companion object {
+        private const val INSTALL_ACTION = "com.aniclitr.aniclitr.INSTALL_STATUS"
+    }
+
+    private val installReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            when (intent.getIntExtra(PackageInstaller.EXTRA_STATUS, PackageInstaller.STATUS_FAILURE)) {
+                PackageInstaller.STATUS_PENDING_USER_ACTION -> {
+                    @Suppress("DEPRECATION")
+                    val confirm = intent.getParcelableExtra<Intent>(Intent.EXTRA_INTENT)
+                    confirm?.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    if (confirm != null) startActivity(confirm)
+                }
+            }
+        }
+    }
+
+    @SuppressLint("UnspecifiedRegisterReceiverFlag")
+    override fun onCreate(savedInstanceState: android.os.Bundle?) {
+        super.onCreate(savedInstanceState)
+        preferFastestRefresh()
+        val filter = IntentFilter(INSTALL_ACTION)
+        if (Build.VERSION.SDK_INT >= 33) {
+            registerReceiver(installReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+        } else {
+            registerReceiver(installReceiver, filter)
+        }
+    }
+
+    override fun onDestroy() {
+        try {
+            unregisterReceiver(installReceiver)
+        } catch (e: Exception) {
+        }
+        super.onDestroy()
+    }
+
+    // Many phones run apps at 60 Hz unless asked: ask for the panel's fastest
+    // mode at the current resolution (90/120/144 Hz) so motion stays fluid.
+    private fun preferFastestRefresh() {
+        try {
+            @Suppress("DEPRECATION")
+            val d = if (Build.VERSION.SDK_INT >= 30) display else windowManager.defaultDisplay
+            val cur = d?.mode ?: return
+            val best = d.supportedModes
+                .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight }
+                .maxByOrNull { it.refreshRate } ?: return
+            val lp = window.attributes
+            lp.preferredDisplayModeId = best.modeId
+            window.attributes = lp
+        } catch (e: Exception) {
+        }
+    }
+
+    private fun appVersion(): String = try {
+        packageManager.getPackageInfo(packageName, 0).versionName ?: ""
+    } catch (e: Exception) {
+        ""
+    }
+
+    // Hands the downloaded APK to Android's own installer; the system asks
+    // the user once to confirm the update.
+    private fun installApk(path: String): String {
+        if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
+            startActivity(
+                Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+            )
+            return "izin"
+        }
+        val file = File(path)
+        val installer = packageManager.packageInstaller
+        val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL)
+        val id = installer.createSession(params)
+        installer.openSession(id).use { session ->
+            file.inputStream().use { input ->
+                session.openWrite("aniclitr.apk", 0, file.length()).use { out ->
+                    input.copyTo(out)
+                    session.fsync(out)
+                }
+            }
+            val flags = if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
+            val sender = PendingIntent.getBroadcast(
+                this, id, Intent(INSTALL_ACTION).setPackage(packageName), flags or PendingIntent.FLAG_UPDATE_CURRENT,
+            ).intentSender
+            session.commit(sender)
+        }
+        return "ok"
+    }
+
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
         val messenger = flutterEngine.dartExecutor.binaryMessenger
@@ -32,7 +128,7 @@ class MainActivity : FlutterActivity() {
             val dl = File(getExternalFilesDir(null) ?: filesDir, "Indirilenler").absolutePath
             thread(name = "aniclitr-core") {
                 try {
-                    val info = core.Core.start(data, dl)
+                    val info = core.Core.start(data, dl, appVersion())
                     runOnUiThread { result.success(info) }
                 } catch (e: Exception) {
                     runOnUiThread { result.error("core", e.message, null) }
@@ -61,6 +157,15 @@ class MainActivity : FlutterActivity() {
                     }
                     result.success(null)
                 }
+                "installApk" -> {
+                    val path = call.argument<String>("path") ?: ""
+                    try {
+                        result.success(installApk(path))
+                    } catch (e: Exception) {
+                        result.error("install", e.message, null)
+                    }
+                }
+                "version" -> result.success(appVersion())
                 "askNotifications" -> {
                     if (Build.VERSION.SDK_INT >= 33 &&
                         checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED

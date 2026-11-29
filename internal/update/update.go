@@ -45,6 +45,9 @@ type Release struct {
 	asset   string // binary download URL for this platform
 	sums    string // checksums.txt download URL
 	size    int64
+	apk     string // Android APK download URL
+	apkSum  string // its .sha256 file
+	APKSize int64
 }
 
 // AssetName is the release file for this platform.
@@ -98,6 +101,10 @@ func Latest(ctx context.Context) (Release, error) {
 			rel.asset, rel.size = a.URL, a.Size
 		case "checksums.txt":
 			rel.sums = a.URL
+		case APKName:
+			rel.apk, rel.APKSize = a.URL, a.Size
+		case APKName + ".sha256":
+			rel.apkSum = a.URL
 		}
 	}
 	return rel, nil

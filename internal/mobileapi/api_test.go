@@ -55,14 +55,14 @@ func TestPickPrefersTurkishAndSkipsWebPages(t *testing.T) {
 		"page": {Qualities: []source.Quality{{URL: "https://drive/page", Page: true}}},
 	}}
 	vs := []source.Variant{{URL: "en", Lang: "en", Kind: "hls"}, {URL: "page", Lang: "tr", Kind: "hls"}, {URL: "tr", Lang: "tr", Fansub: "TR Fansub"}}
-	pl, err := Pick(context.Background(), p, vs)
+	pl, err := Pick(context.Background(), p, vs, "")
 	if err != nil {
 		t.Fatal(err)
 	}
 	if pl.URL != "https://x/tr.m3u8" || pl.Headers["Referer"] != "https://site/" || pl.Fansub != "TR Fansub" {
 		t.Fatalf("Pick = %+v", pl)
 	}
-	if _, err := Pick(context.Background(), p, []source.Variant{{URL: "dead"}}); err == nil {
+	if _, err := Pick(context.Background(), p, []source.Variant{{URL: "dead"}}, ""); err == nil {
 		t.Fatal("dead variants should fail")
 	}
 }

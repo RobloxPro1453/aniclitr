@@ -111,7 +111,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/play", s.play)
 	if s.st != nil {
 		s.routesState(mux)
+		s.routesUpdate(mux)
 	}
+	s.routesVariants(mux)
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token != "" && r.Header.Get("X-Token") != s.Token {
 			http.Error(w, "yetkisiz", http.StatusUnauthorized)
@@ -342,6 +344,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	var req struct {
 		Anime   source.Anime   `json:"anime"`
 		Episode source.Episode `json:"episode"`
+		Fansub  string         `json:"fansub"`
 	}
 	if err := decode(r, &req); err != nil {
 		reply(w, nil, err)
@@ -352,6 +355,11 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, err)
 		return
 	}
+	if req.Fansub == "" && s.st != nil {
+		if e, ok := s.st.hist.Get(req.Anime.Key()); ok {
+			req.Fansub = e.Fansub
+		}
+	}
 	ctx, cancel := context.WithTimeout(r.Context(), 45*time.Second)
 	defer cancel()
 	vs, err := p.Variants(ctx, req.Anime, req.Episode)
@@ -359,7 +367,7 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 		reply(w, nil, err)
 		return
 	}
-	pl, err := Pick(ctx, p, vs)
+	pl, err := Pick(ctx, p, vs, req.Fansub)
 	reply(w, pl, err)
 }
 
@@ -367,12 +375,12 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 func OrderVariants(vs []source.Variant) []source.Variant { return download.PhoneOrder(vs) }
 
 // Pick resolves variants in order and returns the first directly playable one.
-func Pick(ctx context.Context, p source.Provider, vs []source.Variant) (*Play, error) {
+func Pick(ctx context.Context, p source.Provider, vs []source.Variant, fansub string) (*Play, error) {
 	if len(vs) == 0 {
 		return nil, errors.New("bu bölüm için kaynak bulunamadı")
 	}
 	var last error
-	for _, v := range OrderVariants(vs) {
+	for _, v := range preferFansub(OrderVariants(vs), fansub) {
 		if ctx.Err() != nil {
 			break
 		}

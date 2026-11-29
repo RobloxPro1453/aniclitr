@@ -206,6 +206,7 @@ func (s *Server) progress(w http.ResponseWriter, r *http.Request) {
 		Position float64        `json:"position"`
 		Duration float64        `json:"duration"`
 		Watched  float64        `json:"watched"` // seconds watched since the last report
+		Fansub   string         `json:"fansub"`
 	}
 	if err := decode(r, &req); err != nil {
 		reply(w, nil, err)
@@ -220,6 +221,9 @@ func (s *Server) progress(w http.ResponseWriter, r *http.Request) {
 	s.st.hist.Update(req.Anime, func(e *store.Entry) {
 		e.Season, e.Episode, e.EpTitle = req.Episode.Season, req.Episode.Number, req.Episode.Title
 		e.Position, e.Duration = req.Position, req.Duration
+		if req.Fansub != "" {
+			e.Fansub = req.Fansub
+		}
 		if done {
 			e.Watched[key] = true
 			delete(e.Progress, key)

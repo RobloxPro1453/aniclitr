@@ -4,7 +4,10 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import 'core.dart';
+import 'errors.dart';
 import 'glass.dart';
+import 'motion.dart';
+import 'picker.dart';
 import 'player.dart';
 
 const _sourceNames = {
@@ -57,6 +60,8 @@ class _DetailPageState extends State<DetailPage> {
   bool _expanded = false;
   String? _preparing;
   bool _resumed = false;
+  bool _pulling = false;
+  bool _closing = false;
 
   LibItem? _lib;
   History _hist = History.empty();
@@ -163,7 +168,9 @@ class _DetailPageState extends State<DetailPage> {
         _lib = item;
         _hist = hist[an.key] ?? History.empty();
       });
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'Anime sayfası');
+    }
   }
 
   Future<void> _loadLocal() async {
@@ -172,7 +179,9 @@ class _DetailPageState extends State<DetailPage> {
     try {
       final (done, _) = await Core.instance.local(an);
       if (mounted) setState(() => _local = done);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'Anime sayfası');
+    }
   }
 
   void _maybeResume() {
@@ -214,7 +223,7 @@ class _DetailPageState extends State<DetailPage> {
     return firstUnwatched < 0 ? 0 : firstUnwatched;
   }
 
-  Future<void> _play(int index, {double startAt = -1}) async {
+  Future<void> _play(int index, {double startAt = -1, Play? chosen}) async {
     final an = _opened, eps = _eps;
     if (an == null || eps == null || _preparing != null) return;
     final ep = eps[index];
@@ -224,7 +233,9 @@ class _DetailPageState extends State<DetailPage> {
     }
     Play p;
     final loc = _local[ep.key];
-    if (loc != null) {
+    if (chosen != null) {
+      p = chosen;
+    } else if (loc != null) {
       p = Play.local(loc);
     } else {
       setState(() => _preparing = ep.label);
@@ -233,7 +244,9 @@ class _DetailPageState extends State<DetailPage> {
       } catch (e) {
         if (!mounted) return;
         setState(() => _preparing = null);
-        toast(context, 'Bu kaynakta açılamadı: $e\nÜstten başka bir kaynak seçebilirsin.');
+        ErrorLog.instance.report(e, where: '${ep.label}. bölüm', quiet: true);
+        toast(context, 'Otomatik açılamadı: $e\nKaynağı kendin seç.');
+        _pickAndPlay(index);
         return;
       }
       if (!mounted) return;
@@ -261,6 +274,97 @@ class _DetailPageState extends State<DetailPage> {
     if (!mounted) return;
     await _loadState();
     Library.instance.refresh();
+  }
+
+  /// Lets you choose fansub, server and quality, then plays it.
+  Future<void> _pickAndPlay(int index) async {
+    final an = _opened, eps = _eps;
+    if (an == null || eps == null) return;
+    final r = await pickSource(context, an, eps[index]);
+    if (r == null || !mounted) return;
+    await _play(index, chosen: r.play);
+  }
+
+  Future<void> _markWatched(Episode e) async {
+    final an = _opened;
+    if (an == null) return;
+    await Core.instance.progress(an, _catalog, e, 1, 1, 0);
+    HapticFeedback.lightImpact();
+    await _loadState();
+    Library.instance.refresh();
+  }
+
+  void _episodeActions(int i) {
+    final e = _eps![i];
+    final local = _local[e.key];
+    final job = Downloads.instance.jobFor(_opened!.key, e.season, e.number);
+    final watched = _hist.watched[e.key] == true;
+    HapticFeedback.mediumImpact();
+    showGlassSheet(
+      context,
+      (ctx) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 6),
+          child: Text('${e.label}. bölüm${e.title.isNotEmpty ? ' · ${e.title}' : ''}',
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(ctx).textTheme.titleMedium),
+        ),
+        SheetRow(
+          label: local != null ? 'İndirilenden oynat' : 'Oynat',
+          icon: Icons.play_arrow_rounded,
+          onTap: () {
+            Navigator.pop(ctx);
+            _play(i);
+          },
+        ),
+        SheetRow(
+          label: 'Fansub · sunucu · kalite seç',
+          icon: Icons.tune_rounded,
+          onTap: () {
+            Navigator.pop(ctx);
+            _pickAndPlay(i);
+          },
+        ),
+        if (local == null && (job == null || job.isFailed || job.isCanceled))
+          SheetRow(
+            label: 'İndir',
+            icon: Icons.download_rounded,
+            onTap: () {
+              Navigator.pop(ctx);
+              _download([e]);
+            },
+          ),
+        if (job != null && (job.isActive || job.isQueued))
+          SheetRow(
+            label: 'İndirmeyi durdur',
+            icon: Icons.stop_circle_outlined,
+            onTap: () {
+              Navigator.pop(ctx);
+              Downloads.instance.act('cancel', id: job.id);
+            },
+          ),
+        if (!watched)
+          SheetRow(
+            label: 'İzlendi işaretle',
+            icon: Icons.check_circle_outline_rounded,
+            onTap: () {
+              Navigator.pop(ctx);
+              _markWatched(e);
+            },
+          ),
+        SheetRow(
+          label: 'Birden çok seç',
+          icon: Icons.checklist_rounded,
+          onTap: () {
+            Navigator.pop(ctx);
+            setState(() {
+              _selecting = true;
+              _picked.add(e.key);
+            });
+          },
+        ),
+        const SizedBox(height: 8),
+      ]),
+    );
   }
 
   // ---- library ----
@@ -414,54 +518,79 @@ class _DetailPageState extends State<DetailPage> {
     // stretch on pull-down, drift and fade on scroll
     final pull = (-_offset).clamp(0.0, 200.0);
     final drift = _offset.clamp(0.0, 400.0);
+    final shrink = (pull / 220).clamp(0.0, 1.0);
     return Scaffold(
-      body: Ambient(
-        color: parseHex(item.color),
-        child: Stack(children: [
-          Positioned(
-            top: -drift * 0.45,
-            left: 0,
-            right: 0,
-            height: 380 + top + pull,
-            child: Opacity(
-              opacity: (1 - drift / 420).clamp(0.0, 1.0),
-              child: ShaderMask(
-                shaderCallback: (r) => const LinearGradient(
-                  begin: Alignment.topCenter,
-                  end: Alignment.bottomCenter,
-                  colors: [Colors.white, Colors.transparent],
-                ).createShader(r),
-                blendMode: BlendMode.dstIn,
-                child: ImageFiltered(
-                  imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
-                  child: Opacity(opacity: 0.6, child: Poster(backdrop, radius: 0)),
+      backgroundColor: Colors.black,
+      body: Transform.scale(
+        scale: 1 - shrink * 0.12,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(shrink * 38),
+          child: Ambient(
+            color: parseHex(item.color),
+            child: Stack(children: [
+              Positioned(
+                top: -drift * 0.45,
+                left: 0,
+                right: 0,
+                height: 380 + top + pull,
+                child: Opacity(
+                  opacity: (1 - drift / 420).clamp(0.0, 1.0),
+                  child: ShaderMask(
+                    shaderCallback: (r) => const LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      colors: [Colors.white, Colors.transparent],
+                    ).createShader(r),
+                    blendMode: BlendMode.dstIn,
+                    child: ImageFiltered(
+                      imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                      child: Opacity(opacity: 0.6, child: Poster(backdrop, radius: 0)),
+                    ),
+                  ),
                 ),
               ),
-            ),
+              NotificationListener<ScrollUpdateNotification>(
+                onNotification: _onScroll,
+                child: CustomScrollView(
+                  controller: _scroll,
+                  physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
+                  slivers: [
+                    SliverToBoxAdapter(child: _header(top, tt)),
+                    SliverToBoxAdapter(child: _actions()),
+                    if (a.description.isNotEmpty) SliverToBoxAdapter(child: _description(tt)),
+                    SliverToBoxAdapter(child: _sourcePicker(tt)),
+                    if (_opened != null && _opened!.seasons.length > 1) SliverToBoxAdapter(child: _seasonPicker()),
+                    ..._episodeList(tt),
+                    SliverToBoxAdapter(child: SizedBox(height: 40 + bottom + (_selecting ? 80 : 0))),
+                  ],
+                ),
+              ),
+              Positioned(
+                top: top + 8,
+                left: 14,
+                child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
+              ),
+              if (_selecting) _selectionBar(bottom),
+              if (_preparing != null) _preparingOverlay(tt),
+            ]),
           ),
-          CustomScrollView(
-            controller: _scroll,
-            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-            slivers: [
-              SliverToBoxAdapter(child: _header(top, tt)),
-              SliverToBoxAdapter(child: _actions()),
-              if (a.description.isNotEmpty) SliverToBoxAdapter(child: _description(tt)),
-              SliverToBoxAdapter(child: _sourcePicker(tt)),
-              if (_opened != null && _opened!.seasons.length > 1) SliverToBoxAdapter(child: _seasonPicker()),
-              ..._episodeList(tt),
-              SliverToBoxAdapter(child: SizedBox(height: 40 + bottom + (_selecting ? 80 : 0))),
-            ],
-          ),
-          Positioned(
-            top: top + 8,
-            left: 14,
-            child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
-          ),
-          if (_selecting) _selectionBar(bottom),
-          if (_preparing != null) _preparingOverlay(tt),
-        ]),
+        ),
       ),
     );
+  }
+
+  bool _onScroll(ScrollUpdateNotification n) {
+    if (n.depth != 0) return false;
+    final dragging = n.dragDetails != null;
+    // let go while pulled far enough past the top: close
+    if (_pulling && !dragging && n.metrics.pixels < -120 && !_closing) {
+      _closing = true;
+      HapticFeedback.mediumImpact();
+      Navigator.of(context).maybePop();
+    }
+    if (dragging && n.metrics.pixels < -120 && !_pulling) HapticFeedback.selectionClick();
+    _pulling = dragging;
+    return false;
   }
 
   Widget _header(double top, TextTheme tt) {
@@ -760,7 +889,7 @@ class _DetailPageState extends State<DetailPage> {
         sliver: SliverList.separated(
           itemCount: eps.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) => Appear(index: i, child: _episodeRow(eps[i], i, i == next, tt)),
+          itemBuilder: (_, i) => Depth(child: Appear(index: i, child: _episodeRow(eps[i], i, i == next, tt))),
         ),
       ),
     ];
@@ -774,15 +903,8 @@ class _DetailPageState extends State<DetailPage> {
     final picked = _picked.contains(e.key);
     return Pressable(
       scale: 0.98,
-      onTap: _selecting
-          ? () => setState(() => picked ? _picked.remove(e.key) : _picked.add(e.key))
-          : () => _play(i),
-      onLongPress: _selecting
-          ? null
-          : () => setState(() {
-                _selecting = true;
-                _picked.add(e.key);
-              }),
+      onTap: _selecting ? () => setState(() => picked ? _picked.remove(e.key) : _picked.add(e.key)) : () => _play(i),
+      onLongPress: _selecting ? null : () => _episodeActions(i),
       child: Glass(
         radius: 18,
         tint: isNext ? 0.13 : 0.07,
@@ -799,8 +921,7 @@ class _DetailPageState extends State<DetailPage> {
                       key: const ValueKey('n'),
                       width: 30,
                       child: Text(e.label,
-                          style: TextStyle(
-                              fontSize: 17, fontWeight: FontWeight.w800, color: watched ? Tokens.faint : Tokens.ink)),
+                          style: TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: watched ? Tokens.faint : Tokens.ink)),
                     ),
             ),
             const SizedBox(width: 10),
@@ -888,10 +1009,11 @@ class _DetailPageState extends State<DetailPage> {
           tint: 0.12,
           padding: const EdgeInsets.all(8),
           child: Row(children: [
-            Pill('Vazgeç', onTap: () => setState(() {
-                  _selecting = false;
-                  _picked.clear();
-                })),
+            Pill('Vazgeç',
+                onTap: () => setState(() {
+                      _selecting = false;
+                      _picked.clear();
+                    })),
             Expanded(
               child: Text('${chosen.length} bölüm seçildi',
                   textAlign: TextAlign.center, style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w600)),

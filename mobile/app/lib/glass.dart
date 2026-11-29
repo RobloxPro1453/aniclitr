@@ -68,8 +68,10 @@ void toast(BuildContext context, String text) {
     ));
 }
 
-/// Liquid glass: blurs and saturates what is behind it, a faint inner sheen,
-/// and a rim lit from the top-left like a curved glass edge.
+/// Liquid glass: a faint inner sheen and a rim lit from the top-left like a
+/// curved glass edge. [frost] also blurs and saturates what is behind it;
+/// that is costly, so only floating chrome (bars, sheets, the player) asks
+/// for it — rows in scrolling lists get the same look without the blur.
 class Glass extends StatelessWidget {
   const Glass({
     super.key,
@@ -79,6 +81,7 @@ class Glass extends StatelessWidget {
     this.blur = 26,
     this.tint = 0.08,
     this.color,
+    this.frost = false,
   });
 
   final Widget child;
@@ -87,10 +90,35 @@ class Glass extends StatelessWidget {
   final double blur;
   final double tint;
   final Color? color;
+  final bool frost;
 
   @override
   Widget build(BuildContext context) {
     final r = BorderRadius.circular(radius);
+    if (!frost) {
+      return CustomPaint(
+        foregroundPainter: _RimPainter(radius),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            borderRadius: r,
+            color: color,
+            gradient: color != null
+                ? null
+                : LinearGradient(
+                    begin: Alignment.topLeft,
+                    end: Alignment.bottomRight,
+                    colors: [
+                      Colors.white.withValues(alpha: tint + 0.09),
+                      Colors.white.withValues(alpha: tint * 0.55),
+                      Colors.white.withValues(alpha: tint * 0.85),
+                    ],
+                    stops: const [0, 0.55, 1],
+                  ),
+          ),
+          child: Padding(padding: padding, child: child),
+        ),
+      );
+    }
     return ClipRRect(
       borderRadius: r,
       child: BackdropFilter(
@@ -277,24 +305,29 @@ class Poster extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     const empty = ColoredBox(color: Color(0x14FFFFFF), child: Center(child: Icon(Icons.movie_outlined, color: Tokens.faint)));
+    final dpr = MediaQuery.devicePixelRatioOf(context);
     return ClipRRect(
       borderRadius: BorderRadius.circular(radius),
       child: url.isEmpty
           ? empty
-          : Image.network(
-              url,
-              fit: fit,
-              gaplessPlayback: true,
-              errorBuilder: (_, __, ___) => empty,
-              frameBuilder: (_, child, frame, sync) => sync
-                  ? child
-                  : AnimatedOpacity(
-                      opacity: frame == null ? 0 : 1,
-                      duration: const Duration(milliseconds: 420),
-                      curve: Curves.easeOut,
-                      child: frame == null ? const ColoredBox(color: Color(0x14FFFFFF)) : child,
-                    ),
-            ),
+          : LayoutBuilder(builder: (context, c) {
+              final w = c.maxWidth.isFinite ? (c.maxWidth * dpr).round() : null;
+              return Image.network(
+                url,
+                fit: fit,
+                cacheWidth: w,
+                gaplessPlayback: true,
+                errorBuilder: (_, __, ___) => empty,
+                frameBuilder: (_, child, frame, sync) => sync
+                    ? child
+                    : AnimatedOpacity(
+                        opacity: frame == null ? 0 : 1,
+                        duration: const Duration(milliseconds: 420),
+                        curve: Curves.easeOut,
+                        child: frame == null ? const ColoredBox(color: Color(0x14FFFFFF)) : child,
+                      ),
+              );
+            }),
     );
   }
 }
@@ -345,7 +378,7 @@ class GlassIcon extends StatelessWidget {
   Widget build(BuildContext context) => Pressable(
         onTap: onTap,
         scale: 0.88,
-        child: Glass(radius: 100, padding: EdgeInsets.all(pad), child: Icon(icon, size: size, color: color)),
+        child: Glass(radius: 100, frost: true, padding: EdgeInsets.all(pad), child: Icon(icon, size: size, color: color)),
       );
 }
 
@@ -361,8 +394,7 @@ class Shimmer extends StatefulWidget {
 }
 
 class _ShimmerState extends State<Shimmer> with SingleTickerProviderStateMixin {
-  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))
-    ..repeat();
+  late final AnimationController _c = AnimationController(vsync: this, duration: const Duration(milliseconds: 1500))..repeat();
 
   @override
   void dispose() {
@@ -463,10 +495,13 @@ class _RingPainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final r = (math.min(size.width, size.height) - stroke) / 2;
     final c = size.center(Offset.zero);
-    canvas.drawCircle(c, r, Paint()
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = stroke
-      ..color = Colors.white.withValues(alpha: 0.14));
+    canvas.drawCircle(
+        c,
+        r,
+        Paint()
+          ..style = PaintingStyle.stroke
+          ..strokeWidth = stroke
+          ..color = Colors.white.withValues(alpha: 0.14));
     canvas.drawArc(
       Rect.fromCircle(center: c, radius: r),
       -math.pi / 2,
@@ -653,6 +688,7 @@ Future<T?> showGlassSheet<T>(BuildContext context, Widget Function(BuildContext)
         radius: 30,
         tint: 0.10,
         blur: 34,
+        frost: true,
         color: const Color(0xCC14151F),
         child: Column(mainAxisSize: MainAxisSize.min, children: [
           const SizedBox(height: 8),

@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'core.dart';
 import 'glass.dart';
 import 'home.dart';
+import 'motion.dart';
 
 class SearchPage extends StatefulWidget {
   const SearchPage({super.key});
@@ -153,7 +154,7 @@ class _SearchPageState extends State<SearchPage> {
               sliver: SliverList.separated(
                 itemCount: items.length,
                 separatorBuilder: (_, __) => const SizedBox(height: 10),
-                itemBuilder: (_, i) => Appear(index: i, child: _ResultRow(item: items[i])),
+                itemBuilder: (_, i) => Depth(child: Appear(index: i, child: _ResultRow(item: items[i]))),
               ),
             ),
         ],

@@ -40,7 +40,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: mobile/app/android/app/libs/aniclitrcore.aar
-          key: aar-v1-${{ hashFiles('go.mod', 'go.sum', 'mobile/core/**', 'internal/**/*.go') }}
+          key: aar-v2-${{ hashFiles('go.mod', 'go.sum', 'mobile/core/**', 'internal/**/*.go') }}
 
       - uses: actions/setup-go@v6
         if: steps.aar.outputs.cache-hit != 'true'
@@ -57,7 +57,7 @@ jobs:
           gomobile init
           mkdir -p mobile/app/android/app/libs
           # no torrent on the phone: its library needs cgo and linkname tricks Android rejects
-          if ! gomobile bind -target=android/arm64 -androidapi 21 -tags "notorrent" -ldflags "-s -w" \
+          if ! gomobile bind -target=android/arm,android/arm64 -androidapi 21 -tags "notorrent" -ldflags "-s -w" \
             -o mobile/app/android/app/libs/aniclitrcore.aar ./mobile/core > bind.txt 2>&1; then
             cat bind.txt
             tail -n 30 bind.txt | while IFS= read -r l; do echo "::error::${l:0:400}"; done || true
@@ -139,18 +139,18 @@ jobs:
         working-directory: mobile/app
         run: |
           set -euo pipefail
-          if ! flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} > build.txt 2>&1; then
+          if ! flutter build apk --release --target-platform android-arm,android-arm64 --build-number=${{ github.run_number }} > build.txt 2>&1; then
             cat build.txt
             grep -iE 'error|exception|failed|what went wrong' build.txt | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
             exit 1
           fi
           tail -5 build.txt
-          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/aniclitr-android-arm64.apk"
+          cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/aniclitr-android.apk"
 
       - uses: actions/upload-artifact@v4
         with:
           name: aniclitr-android
-          path: aniclitr-android-arm64.apk
+          path: aniclitr-android.apk
 
       - name: Attach to release
         env:
@@ -175,5 +175,6 @@ jobs:
               exit 0
             fi
           fi
-          gh release upload "$tag" aniclitr-android-arm64.apk --clobber
+          sha256sum aniclitr-android.apk > aniclitr-android.apk.sha256
+          gh release upload "$tag" aniclitr-android.apk aniclitr-android.apk.sha256 --clobber
           echo "::notice::APK $tag sürümüne eklendi"

@@ -1,17 +1,30 @@
+import 'dart:ui';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core.dart';
 import 'downloads.dart';
+import 'errors.dart';
 import 'glass.dart';
 import 'home.dart';
 import 'library.dart';
 import 'liquid.dart';
 import 'search.dart';
+import 'updater.dart';
 
 void main() {
   WidgetsFlutterBinding.ensureInitialized();
+  // nothing fails silently: framework, async and engine errors are all shown
+  FlutterError.onError = (d) {
+    FlutterError.presentError(d);
+    ErrorLog.instance.report(d.exception, stack: d.stack, where: 'Arayüz');
+  };
+  PlatformDispatcher.instance.onError = (e, st) {
+    ErrorLog.instance.report(e, stack: st, where: 'Arka plan');
+    return true;
+  };
   MediaKit.ensureInitialized();
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(
@@ -24,7 +37,10 @@ void main() {
   Core.instance.start().then((_) {
     Downloads.instance.start();
     Library.instance.refresh();
-  }).catchError((Object _) {});
+    Updater.instance.check();
+  }).catchError((Object e, StackTrace st) {
+    ErrorLog.instance.report(e, stack: st, where: 'Motor başlatılamadı');
+  });
   runApp(const AniApp());
 }
 
@@ -36,6 +52,7 @@ class AniApp extends StatelessWidget {
     return MaterialApp(
       title: 'aniclitr',
       debugShowCheckedModeBanner: false,
+      scaffoldMessengerKey: messengerKey,
       theme: appTheme(),
       home: const Shell(),
     );
@@ -81,20 +98,19 @@ class _ShellState extends State<Shell> {
         body: Stack(children: [
           for (var i = 0; i < _pages.length; i++)
             Positioned.fill(
+              // the fade must keep ticking while a page leaves: only the
+              // page's own content is paused, never the transition itself
               child: IgnorePointer(
                 ignoring: i != _tab,
-                child: TickerMode(
-                  enabled: i == _tab,
-                  child: AnimatedOpacity(
-                    opacity: i == _tab ? 1 : 0,
-                    duration: const Duration(milliseconds: 280),
+                child: AnimatedOpacity(
+                  opacity: i == _tab ? 1 : 0,
+                  duration: const Duration(milliseconds: 260),
+                  curve: Tokens.ease,
+                  child: AnimatedScale(
+                    scale: i == _tab ? 1 : 0.97,
+                    duration: const Duration(milliseconds: 360),
                     curve: Tokens.ease,
-                    child: AnimatedScale(
-                      scale: i == _tab ? 1 : 0.97,
-                      duration: const Duration(milliseconds: 380),
-                      curve: Tokens.ease,
-                      child: _pages[i],
-                    ),
+                    child: TickerMode(enabled: i == _tab, child: _pages[i]),
                   ),
                 ),
               ),

@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'core.dart';
 import 'detail.dart';
 import 'glass.dart';
+import 'motion.dart';
 import 'player.dart';
 
 class DownloadsPage extends StatelessWidget {
@@ -22,8 +23,7 @@ class DownloadsPage extends StatelessWidget {
         for (final j in info.jobs.where((j) => j.isDone)) {
           groups.putIfAbsent(j.animeKey, () => []).add(j);
         }
-        final shows = groups.values.toList()
-          ..sort((a, b) => _latest(b).compareTo(_latest(a)));
+        final shows = groups.values.toList()..sort((a, b) => _latest(b).compareTo(_latest(a)));
         final empty = active.isEmpty && failed.isEmpty && shows.isEmpty;
         return LargeTitlePage(
           title: 'İndirilenler',
@@ -44,14 +44,13 @@ class DownloadsPage extends StatelessWidget {
                 ),
               ),
             if (active.isNotEmpty) ...[
-              sectionTitle(context, 'İniyor',
-                  trailing: Text('${active.length} bölüm', style: Theme.of(context).textTheme.bodySmall)),
+              sectionTitle(context, 'İniyor', trailing: Text('${active.length} bölüm', style: Theme.of(context).textTheme.bodySmall)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
                 sliver: SliverList.separated(
                   itemCount: active.length,
                   separatorBuilder: (_, __) => const SizedBox(height: 10),
-                  itemBuilder: (_, i) => Appear(index: i, child: _ActiveRow(job: active[i])),
+                  itemBuilder: (_, i) => Depth(child: Appear(index: i, child: _ActiveRow(job: active[i]))),
                 ),
               ),
             ],
@@ -233,7 +232,8 @@ class _FailedRow extends StatelessWidget {
         ),
         GlassIcon(Icons.refresh_rounded, size: 18, pad: 8, onTap: () => Downloads.instance.act('retry', id: job.id)),
         const SizedBox(width: 6),
-        GlassIcon(Icons.delete_outline_rounded, size: 18, pad: 8, color: Tokens.bad, onTap: () => Downloads.instance.act('remove', id: job.id)),
+        GlassIcon(Icons.delete_outline_rounded,
+            size: 18, pad: 8, color: Tokens.bad, onTap: () => Downloads.instance.act('remove', id: job.id)),
       ]),
     );
   }
@@ -249,7 +249,7 @@ class _ShowCard extends StatelessWidget {
     final size = jobs.fold<int>(0, (s, x) => s + x.total);
     final tag = 'dl-${j.animeKey}';
     return Pressable(
-      onTap: () => Navigator.of(context).push(MaterialPageRoute(builder: (_) => ShowDownloadsPage(animeKey: j.animeKey, heroTag: tag))),
+      onTap: () => Navigator.of(context).push(ElasticRoute(builder: (_) => ShowDownloadsPage(animeKey: j.animeKey, heroTag: tag))),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
@@ -308,19 +308,21 @@ class ShowDownloadsPage extends StatelessWidget {
     final first = jobs.first;
     final eps = [for (final j in jobs) j.ep];
     final locals = {for (final j in jobs) j.ep.key: j.local};
-    Navigator.of(context).push(PageRouteBuilder(
-      transitionDuration: const Duration(milliseconds: 400),
-      pageBuilder: (_, __, ___) => PlayerPage(
-        anime: first.anime,
-        catalog: first.anime,
-        title: first.title,
-        episodes: eps,
-        index: i,
-        first: Play.local(jobs[i].local),
-        locals: locals,
-      ),
-      transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
-    )).then((_) => Library.instance.refresh());
+    Navigator.of(context)
+        .push(PageRouteBuilder(
+          transitionDuration: const Duration(milliseconds: 400),
+          pageBuilder: (_, __, ___) => PlayerPage(
+            anime: first.anime,
+            catalog: first.anime,
+            title: first.title,
+            episodes: eps,
+            index: i,
+            first: Play.local(jobs[i].local),
+            locals: locals,
+          ),
+          transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
+        ))
+        .then((_) => Library.instance.refresh());
   }
 
   @override
@@ -336,7 +338,10 @@ class ShowDownloadsPage extends StatelessWidget {
             return Ambient(
               child: Stack(children: [
                 const Notice('Bu animeden indirilmiş bölüm kalmadı.', icon: Icons.inbox_rounded),
-                Positioned(top: top + 8, left: 14, child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.pop(context))),
+                Positioned(
+                    top: top + 8,
+                    left: 14,
+                    child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.pop(context))),
               ]),
             );
           }
@@ -358,7 +363,8 @@ class ShowDownloadsPage extends StatelessWidget {
                           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                             Text(j.title, style: Theme.of(context).textTheme.titleLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
                             const SizedBox(height: 6),
-                            Text('${jobs.length} bölüm · ${fmtBytes(size)} · ${sourceName(j.source)}', style: Theme.of(context).textTheme.bodySmall),
+                            Text('${jobs.length} bölüm · ${fmtBytes(size)} · ${sourceName(j.source)}',
+                                style: Theme.of(context).textTheme.bodySmall),
                             const SizedBox(height: 12),
                             Row(children: [
                               Pill('Oynat', icon: Icons.play_arrow_rounded, selected: true, onTap: () => _play(context, jobs, 0)),
@@ -406,15 +412,22 @@ class ShowDownloadsPage extends StatelessWidget {
                                 child: Row(children: [
                                   SizedBox(
                                     width: 34,
-                                    child: Text(x.epLabelText, style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Tokens.ink)),
+                                    child: Text(x.epLabelText,
+                                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w800, color: Tokens.ink)),
                                   ),
                                   Expanded(
                                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                       Text(x.epTitle.isNotEmpty ? x.epTitle : _epLine(x),
-                                          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w500)),
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w500)),
                                       Text(
-                                        [fmtBytes(x.total), if (x.quality.isNotEmpty) x.quality, if (x.fansub.isNotEmpty) x.fansub, if (x.subs.isNotEmpty) 'altyazılı']
-                                            .join(' · '),
+                                        [
+                                          fmtBytes(x.total),
+                                          if (x.quality.isNotEmpty) x.quality,
+                                          if (x.fansub.isNotEmpty) x.fansub,
+                                          if (x.subs.isNotEmpty) 'altyazılı'
+                                        ].join(' · '),
                                         style: Theme.of(context).textTheme.bodySmall,
                                       ),
                                     ]),

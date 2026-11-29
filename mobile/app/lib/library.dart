@@ -1,9 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core.dart';
+import 'errors.dart';
 import 'detail.dart';
 import 'glass.dart';
 import 'home.dart';
+import 'updater.dart';
 
 class LibraryPage extends StatefulWidget {
   const LibraryPage({super.key});
@@ -177,21 +180,25 @@ class _LibTile extends StatelessWidget {
           child: Stack(fit: StackFit.expand, children: [
             Hero(tag: tag, child: Poster(item.poster)),
             if (item.fav)
-              const Positioned(top: 6, right: 6, child: Icon(Icons.favorite_rounded, color: Tokens.bad, size: 18, shadows: [Shadow(blurRadius: 8)])),
+              const Positioned(
+                  top: 6, right: 6, child: Icon(Icons.favorite_rounded, color: Tokens.bad, size: 18, shadows: [Shadow(blurRadius: 8)])),
             Positioned(
               left: 6,
               bottom: 6,
               child: Glass(
                 radius: 100,
                 padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                child: Text(statusName(item.status), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Tokens.ink)),
+                child:
+                    Text(statusName(item.status), style: const TextStyle(fontSize: 10.5, fontWeight: FontWeight.w700, color: Tokens.ink)),
               ),
             ),
           ]),
         ),
         const SizedBox(height: 6),
         if (item.epCount > 0) ...[Bar(value: frac, height: 3), const SizedBox(height: 6)],
-        Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis,
+        Text(item.title,
+            maxLines: 2,
+            overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600, color: Tokens.ink, height: 1.2)),
         if (item.epCount > 0) Text('${item.watched}/${item.epCount}', style: const TextStyle(fontSize: 11, color: Tokens.faint)),
       ]),
@@ -216,7 +223,9 @@ Future<void> showSettings(BuildContext context) async {
         setSheet(() => s = s.copy(k, v));
         try {
           s = await Core.instance.saveSettings(s);
-        } catch (_) {}
+        } catch (e, st) {
+          ErrorLog.instance.report(e, stack: st, where: 'Ayarlar');
+        }
       }
 
       Widget label(String t) => Padding(
@@ -266,6 +275,34 @@ Future<void> showSettings(BuildContext context) async {
                 Pill(x.$2, selected: (s.subScale - x.$1).abs() < 0.01, onTap: () => save('subScale', x.$1)),
             ]),
           ),
+          label('UYGULAMA'),
+          ListenableBuilder(
+            listenable: Updater.instance,
+            builder: (_, __) {
+              final i = Updater.instance.info;
+              return SheetRow(
+                label: 'Güncellemeleri denetle',
+                icon: Icons.system_update_rounded,
+                detail: i == null ? '' : (i.newer ? '${i.latest} hazır' : 'sürüm ${i.current}'),
+                onTap: () async {
+                  await Updater.instance.check(force: true, loud: true);
+                  if (Updater.instance.info?.newer ?? false) {
+                    Updater.instance.dismissed = false;
+                    Updater.instance.start();
+                  }
+                },
+              );
+            },
+          ),
+          ListenableBuilder(
+            listenable: ErrorLog.instance,
+            builder: (_, __) => SheetRow(
+              label: 'Hata günlüğü',
+              icon: Icons.bug_report_outlined,
+              detail: '${ErrorLog.instance.items.length}',
+              onTap: () => showErrorLog(ctx),
+            ),
+          ),
           label('HAKKINDA'),
           const Padding(
             padding: EdgeInsets.symmetric(horizontal: 22),
@@ -278,5 +315,59 @@ Future<void> showSettings(BuildContext context) async {
         ]),
       );
     }),
+  );
+}
+
+/// Every error the app met, newest first; copy them to share.
+void showErrorLog(BuildContext context) {
+  showGlassSheet(
+    context,
+    (ctx) => ListenableBuilder(
+      listenable: ErrorLog.instance,
+      builder: (ctx, _) {
+        final items = ErrorLog.instance.items;
+        return ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(ctx).height * 0.8),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(22, 14, 14, 6),
+              child: Row(children: [
+                Expanded(child: Text('Hata günlüğü', style: Theme.of(ctx).textTheme.titleMedium)),
+                Pill('Kopyala',
+                    icon: Icons.copy_rounded,
+                    onTap: items.isEmpty
+                        ? null
+                        : () {
+                            Clipboard.setData(ClipboardData(text: ErrorLog.instance.dump()));
+                            toast(ctx, 'Kopyalandı');
+                          }),
+                const SizedBox(width: 8),
+                Pill('Temizle', onTap: items.isEmpty ? null : ErrorLog.instance.clear),
+              ]),
+            ),
+            if (items.isEmpty)
+              const Notice('Hata yok.', icon: Icons.check_circle_outline_rounded)
+            else
+              Flexible(
+                child: ListView.separated(
+                  shrinkWrap: true,
+                  padding: const EdgeInsets.fromLTRB(18, 4, 18, 18),
+                  itemCount: items.length,
+                  separatorBuilder: (_, __) => const Divider(color: Color(0x22FFFFFF), height: 18),
+                  itemBuilder: (_, i) {
+                    final e = items[i];
+                    return Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                      Text('${e.where} · ${e.when.hour.toString().padLeft(2, '0')}:${e.when.minute.toString().padLeft(2, '0')}',
+                          style: const TextStyle(color: Tokens.faint, fontSize: 12)),
+                      const SizedBox(height: 2),
+                      SelectableText(e.message, style: const TextStyle(color: Tokens.ink, fontSize: 13.5)),
+                    ]);
+                  },
+                ),
+              ),
+          ]),
+        );
+      },
+    ),
   );
 }

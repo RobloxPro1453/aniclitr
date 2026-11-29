@@ -7,6 +7,8 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 
+import 'errors.dart';
+
 int _int(Object? v) => (v as num?)?.toInt() ?? 0;
 double _dbl(Object? v) => (v as num?)?.toDouble() ?? 0;
 String _str(Object? v) => v as String? ?? '';
@@ -62,8 +64,7 @@ class Anime {
   String get key => '$source:$id';
 
   /// A copy carrying [poster] (the catalog art is nicer than most sites').
-  Anime withPoster(String poster) =>
-      poster.isEmpty ? this : Anime({...raw, 'Poster': poster});
+  Anime withPoster(String poster) => poster.isEmpty ? this : Anime({...raw, 'Poster': poster});
 }
 
 class Season {
@@ -334,6 +335,30 @@ class Settings {
   Settings copy(String k, Object v) => Settings({...raw, k: v});
 }
 
+class VariantChoice {
+  VariantChoice(this.raw);
+  final Map<String, dynamic> raw;
+  Map<String, dynamic> get variant => _map(raw['variant']);
+  String get fansub => _str(raw['fansub']).isEmpty ? 'Bilinmeyen çeviri' : _str(raw['fansub']);
+  String get host => _str(raw['host']).isEmpty ? 'sunucu' : _str(raw['host']);
+  String get lang => _str(raw['lang']);
+  bool get dub => raw['dub'] as bool? ?? false;
+}
+
+class UpdateInfo {
+  UpdateInfo(this.raw);
+  final Map<String, dynamic> raw;
+  String get current => _str(raw['current']);
+  String get latest => _str(raw['latest']);
+  String get notes => _str(raw['notes']);
+  bool get newer => raw['newer'] as bool? ?? false;
+  String get state => _str(raw['state']);
+  String get error => _str(raw['error']);
+  String get path => _str(raw['path']);
+  int get done => _int(raw['done']);
+  int get total => _int(raw['total']) > 0 ? _int(raw['total']) : _int(raw['size']);
+}
+
 class CoreError implements Exception {
   CoreError(this.message);
   final String message;
@@ -385,16 +410,12 @@ class Core {
     return data;
   }
 
-  Future<List<CatalogItem>> trending() async =>
-      _list(await _call('GET', '/api/trending')).map((e) => CatalogItem(_map(e))).toList();
+  Future<List<CatalogItem>> trending() async => _list(await _call('GET', '/api/trending')).map((e) => CatalogItem(_map(e))).toList();
 
   Future<List<CatalogItem>> search(String q) async =>
-      _list(await _call('GET', '/api/search?q=${Uri.encodeQueryComponent(q)}'))
-          .map((e) => CatalogItem(_map(e)))
-          .toList();
+      _list(await _call('GET', '/api/search?q=${Uri.encodeQueryComponent(q)}')).map((e) => CatalogItem(_map(e))).toList();
 
-  Future<List<Anime>> sources(Anime a) async =>
-      _list(await _call('POST', '/api/sources', a.raw)).map((e) => Anime(_map(e))).toList();
+  Future<List<Anime>> sources(Anime a) async => _list(await _call('POST', '/api/sources', a.raw)).map((e) => Anime(_map(e))).toList();
 
   Future<(Anime, int, List<Episode>)> open(Anime a) async {
     final m = _map(await _call('POST', '/api/open', a.raw));
@@ -406,12 +427,29 @@ class Core {
   }
 
   Future<List<Episode>> episodes(Anime a, int season) async =>
-      _list(await _call('POST', '/api/episodes', {'anime': a.raw, 'season': season}))
-          .map((e) => Episode(_map(e)))
-          .toList();
+      _list(await _call('POST', '/api/episodes', {'anime': a.raw, 'season': season})).map((e) => Episode(_map(e))).toList();
 
-  Future<Play> play(Anime a, Episode e) async =>
-      Play.fromJson(_map(await _call('POST', '/api/play', {'anime': a.raw, 'episode': e.raw})));
+  Future<Play> play(Anime a, Episode e, {String fansub = ''}) async =>
+      Play.fromJson(_map(await _call('POST', '/api/play', {'anime': a.raw, 'episode': e.raw, 'fansub': fansub})));
+
+  /// Every fansub/host of an episode, best first.
+  Future<List<VariantChoice>> variants(Anime a, Episode e) async =>
+      _list(await _call('POST', '/api/variants', {'anime': a.raw, 'episode': e.raw})).map((x) => VariantChoice(_map(x))).toList();
+
+  /// Opens one chosen variant: its qualities, and the Play for [quality]
+  /// (or the best one).
+  Future<(List<String>, Play)> resolve(Anime a, VariantChoice v, {String quality = ''}) async {
+    final m = _map(await _call('POST', '/api/resolve', {'anime': a.raw, 'variant': v.variant, 'quality': quality}));
+    return (
+      _list(m['qualities']).map((q) => _str(_map(q)['label'])).toList(),
+      Play.fromJson(_map(m['play'])),
+    );
+  }
+
+  Future<UpdateInfo> checkUpdate({bool force = false}) async =>
+      UpdateInfo(_map(await _call('GET', '/api/update${force ? '?force=1' : ''}')));
+  Future<UpdateInfo> startUpdate() async => UpdateInfo(_map(await _call('POST', '/api/update/download')));
+  Future<UpdateInfo> updateStatus() async => UpdateInfo(_map(await _call('GET', '/api/update/status')));
 
   // ---- library & history ----
 
@@ -437,7 +475,7 @@ class Core {
     );
   }
 
-  Future<void> progress(Anime a, Anime? catalog, Episode e, double pos, double dur, double watched) async {
+  Future<void> progress(Anime a, Anime? catalog, Episode e, double pos, double dur, double watched, {String fansub = ''}) async {
     try {
       await _call('POST', '/api/progress', {
         'anime': a.raw,
@@ -446,9 +484,10 @@ class Core {
         'position': pos,
         'duration': dur,
         'watched': watched,
+        'fansub': fansub,
       });
-    } catch (err) {
-      debugPrint('progress: $err');
+    } catch (err, st) {
+      ErrorLog.instance.report(err, stack: st, where: 'İlerleme kaydı', quiet: true);
     }
   }
 
@@ -457,8 +496,10 @@ class Core {
 
   // ---- downloads ----
 
-  Future<int> download(Anime a, List<Episode> eps) async =>
-      _int(_map(await _call('POST', '/api/download', {'anime': a.raw, 'episodes': [for (final e in eps) e.raw]}))['added']);
+  Future<int> download(Anime a, List<Episode> eps) async => _int(_map(await _call('POST', '/api/download', {
+        'anime': a.raw,
+        'episodes': [for (final e in eps) e.raw]
+      }))['added']);
 
   Future<DownloadsInfo> downloads() async => DownloadsInfo(_map(await _call('GET', '/api/downloads')));
 
@@ -481,19 +522,28 @@ class Native {
   static Future<void> keepAlive(bool on, {String text = ''}) async {
     try {
       await _ch.invokeMethod('keepAlive', {'on': on, 'text': text});
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
+    }
   }
+
+  /// Hands a downloaded APK to Android's installer: "ok" or "izin" (the
+  /// user must first allow installs from aniclitr).
+  static Future<String> installApk(String path) async => (await _ch.invokeMethod<String>('installApk', {'path': path})) ?? '';
 
   static Future<void> askNotifications() async {
     try {
       await _ch.invokeMethod('askNotifications');
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
+    }
   }
 
   static Future<double> brightness() async {
     try {
       return (await _ch.invokeMethod<double>('getBrightness')) ?? 0.5;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
       return 0.5;
     }
   }
@@ -501,13 +551,16 @@ class Native {
   static Future<void> setBrightness(double v) async {
     try {
       await _ch.invokeMethod('setBrightness', {'value': v});
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
+    }
   }
 
   static Future<double> volume() async {
     try {
       return (await _ch.invokeMethod<double>('getVolume')) ?? 0.5;
-    } catch (_) {
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
       return 0.5;
     }
   }
@@ -515,7 +568,9 @@ class Native {
   static Future<void> setVolume(double v) async {
     try {
       await _ch.invokeMethod('setVolume', {'value': v});
-    } catch (_) {}
+    } catch (e) {
+      ErrorLog.instance.report(e, where: 'Telefon', quiet: true);
+    }
   }
 }
 
@@ -556,7 +611,9 @@ class Downloads extends ChangeNotifier {
         _alive = false;
         await Native.keepAlive(false);
       }
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'İndirilenler', quiet: true);
+    }
   }
 
   Future<int> add(Anime a, List<Episode> eps) async {
@@ -594,7 +651,9 @@ class Library extends ChangeNotifier {
       info = await Core.instance.library();
       loaded = true;
       notifyListeners();
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'Kitaplık', quiet: true);
+    }
   }
 
   LibItem? item(String key) {

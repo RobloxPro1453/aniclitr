@@ -7,7 +7,9 @@ import 'package:media_kit/media_kit.dart';
 import 'package:media_kit_video/media_kit_video.dart';
 
 import 'core.dart';
+import 'errors.dart';
 import 'glass.dart';
+import 'picker.dart';
 
 /// Full-screen landscape player (libmpv underneath, like the desktop app)
 /// with its own glass controls and gestures.
@@ -166,7 +168,9 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     }
     if (startAt > 5) {
       // wait until the length is known, then jump
-      final d = await _player.stream.duration.firstWhere((d) => d > Duration.zero).timeout(const Duration(seconds: 20), onTimeout: () => Duration.zero);
+      final d = await _player.stream.duration
+          .firstWhere((d) => d > Duration.zero)
+          .timeout(const Duration(seconds: 20), onTimeout: () => Duration.zero);
       if (!mounted || d == Duration.zero) return;
       await _player.seek(Duration(milliseconds: (startAt * 1000).round()));
       setState(() => _resumeShown = true);
@@ -207,7 +211,8 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     if (_dur.inSeconds <= 0) return;
     final w = _watchedSecs;
     _watchedSecs = 0;
-    Core.instance.progress(widget.anime, widget.catalog, _ep, _pos.inMilliseconds / 1000, _dur.inMilliseconds / 1000, w);
+    Core.instance.progress(widget.anime, widget.catalog, _ep, _pos.inMilliseconds / 1000, _dur.inMilliseconds / 1000, w,
+        fansub: _play.offline ? '' : _play.fansub);
   }
 
   void _onEnded() {
@@ -243,7 +248,7 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     try {
       final ep = widget.episodes[i];
       final loc = widget.locals[ep.key];
-      final p = loc != null ? Play.local(loc) : await Core.instance.play(widget.anime, ep);
+      final p = loc != null ? Play.local(loc) : await Core.instance.play(widget.anime, ep, fansub: _play.fansub);
       if (!mounted) return;
       setState(() {
         _index = i;
@@ -262,6 +267,20 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     final clamped = to < Duration.zero ? Duration.zero : (_dur > Duration.zero && to > _dur ? _dur : to);
     _player.seek(clamped);
     setState(() => _pos = clamped);
+  }
+
+  /// Another fansub / server / quality for this episode, from the same second.
+  Future<void> _changeSource() async {
+    _hide?.cancel();
+    final at = _pos.inMilliseconds / 1000;
+    final r = await pickSource(context, widget.anime, _ep, current: _play.fansub);
+    if (r == null || !mounted) {
+      _armHide();
+      return;
+    }
+    setState(() => _play = r.play);
+    await _open(r.play, at);
+    _armHide();
   }
 
   // ---- controls visibility ----
@@ -414,7 +433,9 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     setState(() => _settings = s);
     try {
       await Core.instance.saveSettings(s);
-    } catch (_) {}
+    } catch (e, st) {
+      ErrorLog.instance.report(e, stack: st, where: 'Oynatıcı');
+    }
   }
 
   void _settingsSheet() {
@@ -460,8 +481,7 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
               ],
               _sheetLabel('Otomatik'),
               _switchRow('Sonraki bölüme geç', _settings.autoNext, (v) => upd(() => _saveSettings(_settings.copy('autoNext', v)))),
-              _switchRow('Girişi kendiliğinden atla', _settings.skipIntro,
-                  (v) => upd(() => _saveSettings(_settings.copy('skipIntro', v)))),
+              _switchRow('Girişi kendiliğinden atla', _settings.skipIntro, (v) => upd(() => _saveSettings(_settings.copy('skipIntro', v)))),
             ]),
           );
         },
@@ -484,9 +504,8 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
 
   void _subtitleSheet() {
     _hide?.cancel();
-    final embedded = _player.state.tracks.subtitle
-        .where((t) => t.id != 'auto' && t.id != 'no' && !t.id.contains('/') && !t.id.contains(':'))
-        .toList();
+    final embedded =
+        _player.state.tracks.subtitle.where((t) => t.id != 'auto' && t.id != 'no' && !t.id.contains('/') && !t.id.contains(':')).toList();
     showGlassSheet(
       context,
       (ctx) => SingleChildScrollView(
@@ -677,7 +696,9 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
             const SizedBox(width: 12),
             Expanded(child: Bar(value: _hudValue, height: 5, color: Tokens.ink)),
             const SizedBox(width: 10),
-            SizedBox(width: 34, child: Text('${(_hudValue * 100).round()}', style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w700))),
+            SizedBox(
+                width: 34,
+                child: Text('${(_hudValue * 100).round()}', style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w700))),
           ]),
         );
       case _Hud.speed:
@@ -695,10 +716,12 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
         child: Center(
           child: AnimatedSwitcher(
             duration: const Duration(milliseconds: 200),
-            transitionBuilder: (c, a) => FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(a), child: c)),
+            transitionBuilder: (c, a) =>
+                FadeTransition(opacity: a, child: ScaleTransition(scale: Tween(begin: 0.9, end: 1.0).animate(a), child: c)),
             child: child == null
                 ? const SizedBox.shrink()
                 : Glass(
+                    frost: true,
                     key: ValueKey(_hud),
                     radius: 100,
                     tint: 0.1,
@@ -735,9 +758,8 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
       );
     }
     final ep = _ep;
-    final introLive = _play.intro.valid &&
-        _pos.inMilliseconds / 1000 >= _play.intro.start &&
-        _pos.inMilliseconds / 1000 < _play.intro.end - 2;
+    final introLive =
+        _play.intro.valid && _pos.inMilliseconds / 1000 >= _play.intro.start && _pos.inMilliseconds / 1000 < _play.intro.end - 2;
     final guessIntro = !_play.intro.valid && _dur.inMinutes >= 15 && _pos.inSeconds > 5 && _pos.inSeconds < 240;
     return Positioned.fill(
       child: IgnorePointer(
@@ -772,7 +794,9 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
                 const SizedBox(width: 12),
                 Expanded(
                   child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                    Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis,
+                    Text(widget.title,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
                         style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w700, fontSize: 16)),
                     Text(
                       [
@@ -787,6 +811,10 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
                     ),
                   ]),
                 ),
+                if (!_play.offline) ...[
+                  GlassIcon(Icons.dns_rounded, onTap: _changeSource),
+                  const SizedBox(width: 8),
+                ],
                 GlassIcon(Icons.format_list_bulleted_rounded, onTap: _episodesSheet),
                 const SizedBox(width: 8),
                 GlassIcon(_sub.id == 'no' ? Icons.subtitles_off_outlined : Icons.subtitles_rounded, onTap: _subtitleSheet),
@@ -815,6 +843,7 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
                     _armHide();
                   },
                   child: Glass(
+                    frost: true,
                     radius: 100,
                     tint: 0.12,
                     padding: const EdgeInsets.all(18),
@@ -841,26 +870,28 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
               child: Column(mainAxisSize: MainAxisSize.min, children: [
                 Row(children: [
                   if (introLive || guessIntro)
-                    Pill(introLive ? 'Girişi atla' : '+85 sn',
-                        icon: Icons.fast_forward_rounded,
-                        onTap: () {
-                          if (introLive) {
-                            _player.seek(Duration(milliseconds: (_play.intro.end * 1000).round()));
-                          } else {
-                            _seekBy(85);
-                          }
-                          _armHide();
-                        }),
+                    Pill(introLive ? 'Girişi atla' : '+85 sn', icon: Icons.fast_forward_rounded, onTap: () {
+                      if (introLive) {
+                        _player.seek(Duration(milliseconds: (_play.intro.end * 1000).round()));
+                      } else {
+                        _seekBy(85);
+                      }
+                      _armHide();
+                    }),
                   const Spacer(),
                   if (_rate != 1) ...[Pill('${_rate}×', icon: Icons.speed_rounded), const SizedBox(width: 8)],
-                  if (_play.offline) ...[const Pill('İnternetsiz', icon: Icons.offline_pin_rounded, color: Tokens.good), const SizedBox(width: 8)],
+                  if (_play.offline) ...[
+                    const Pill('İnternetsiz', icon: Icons.offline_pin_rounded, color: Tokens.good),
+                    const SizedBox(width: 8)
+                  ],
                   if (_hasNext)
                     Pill(_loadingNext ? 'Hazırlanıyor…' : 'Sonraki bölüm',
                         icon: Icons.skip_next_rounded, onTap: _loadingNext ? null : () => _goTo(_index + 1)),
                 ]),
                 const SizedBox(height: 10),
                 Row(children: [
-                  Text(fmtDuration(_scrubTo ?? _pos), style: const TextStyle(color: Tokens.ink, fontSize: 12.5, fontWeight: FontWeight.w600)),
+                  Text(fmtDuration(_scrubTo ?? _pos),
+                      style: const TextStyle(color: Tokens.ink, fontSize: 12.5, fontWeight: FontWeight.w600)),
                   const SizedBox(width: 12),
                   Expanded(
                     child: _SeekBar(
@@ -901,12 +932,16 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
     if (_countdown > 0 && _hasNext) {
       final n = widget.episodes[_index + 1];
       card = Glass(
+        frost: true,
         key: const ValueKey('next'),
         radius: 22,
         tint: 0.12,
         padding: const EdgeInsets.all(14),
         child: Row(mainAxisSize: MainAxisSize.min, children: [
-          Ring(value: 1 - (_countdown - 1) / 6, size: 38, child: Text('$_countdown', style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w800))),
+          Ring(
+              value: 1 - (_countdown - 1) / 6,
+              size: 38,
+              child: Text('$_countdown', style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w800))),
           const SizedBox(width: 12),
           Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
             const Text('Sıradaki', style: TextStyle(color: Tokens.faint, fontSize: 12)),
@@ -923,6 +958,7 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
       );
     } else if (_resumeShown) {
       card = Glass(
+        frost: true,
         key: const ValueKey('resume'),
         radius: 100,
         tint: 0.12,
@@ -956,7 +992,8 @@ class _PlayerPageState extends State<PlayerPage> with TickerProviderStateMixin {
 /// The time line: buffered part, the opening marked, a thumb that swells
 /// while you drag.
 class _SeekBar extends StatefulWidget {
-  const _SeekBar({required this.pos, required this.dur, required this.buf, required this.intro, required this.onScrub, required this.onDone});
+  const _SeekBar(
+      {required this.pos, required this.dur, required this.buf, required this.intro, required this.onScrub, required this.onDone});
   final Duration pos;
   final Duration dur;
   final Duration buf;

@@ -3,9 +3,11 @@ import 'package:flutter/material.dart';
 import 'core.dart';
 import 'detail.dart';
 import 'glass.dart';
+import 'motion.dart';
+import 'updater.dart';
 
 void openDetail(BuildContext context, CatalogItem item, String heroTag, {ContinueItem? resume}) {
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => DetailPage(item: item, heroTag: heroTag, resume: resume)));
+  Navigator.of(context).push(ElasticRoute(builder: (_) => DetailPage(item: item, heroTag: heroTag, resume: resume)));
 }
 
 class HomePage extends StatefulWidget {
@@ -54,6 +56,7 @@ class _HomePageState extends State<HomePage> {
           glow: _glow,
           onRefresh: _refresh,
           slivers: [
+            const SliverToBoxAdapter(child: UpdateBanner()),
             const SliverToBoxAdapter(child: _ContinueRow()),
             if (snap.hasError)
               SliverToBoxAdapter(child: Notice('Katalog yüklenemedi.\n${snap.error}', onRetry: _refresh))
@@ -316,7 +319,8 @@ class _HeroCard extends StatelessWidget {
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(item.anime.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                        Text(item.anime.title,
+                            maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 2),
                         Text(_meta(item), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                       ]),

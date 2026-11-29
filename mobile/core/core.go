@@ -26,9 +26,13 @@ var (
 
 // Start runs the engine with its data under dataDir (the app's private
 // files folder), saving downloads in dlDir, and returns
-// {"port":N,"token":"…"} as JSON. Calling it again returns the same server.
-func Start(dataDir, dlDir string) (string, error) {
+// {"port":N,"token":"…"} as JSON; version is the installed app's version
+// (for update checks). Calling it again returns the same server.
+func Start(dataDir, dlDir, version string) (string, error) {
 	once.Do(func() {
+		if version != "" {
+			mobileapi.Version = version
+		}
 		if dataDir != "" {
 			_ = os.Setenv("ANICLITR_HOME", dataDir)
 		}

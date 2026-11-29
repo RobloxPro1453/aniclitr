@@ -2,6 +2,19 @@
 
 Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Uygulama içindeki "Yenilikler" kartı aynı bilgiyi özet olarak gösterir. 0.11.0 öncesindeki sürümler GitHub üzerinden yayımlanmamıştır.
 
+## [2.1.1]
+
+### Eklenenler
+- **Android: kendini güncelleme:** açılışta GitHub'daki yeni sürüm denetlenir; "Güncelle" ile APK arka planda indirilir, SHA-256 ile doğrulanır ve Android kurucusuna verilir.
+- **Android: fansub / sunucu / kalite seçimi:** bölüme uzun bas ya da oynatıcıda sunucu düğmesi; seçtiğin fansub o anime için hatırlanır, sonraki bölümler onunla açılır.
+- **Android: akıcılık ve hareket:** ekranın her yerinden sürükleyerek geri dönüş, aşağı çekip kapatılan detay sayfası, derinlik efektli listeler, mercek gibi büyüten sıvı cam sekme çubuğu, 90/120 Hz ekran desteği.
+- **Android: hata günlüğü:** hiçbir hata sessiz kalmaz; ekranda bildirilir, Ayarlar → Hata günlüğü'nden kopyalanabilir.
+
+### Düzeltilenler
+- **Android: sekmeler birkaç geçişten sonra değişmiyordu:** ayrılan sayfanın solma animasyonu durdurulduğu için önde takılı kalıyordu.
+- **Android: kaydırmada takılma:** listelerdeki her satırın gerçek bulanıklık çizmesi kaldırıldı; kapaklar ekran boyutunda çözülüyor.
+- **Android: 32-bit telefonlar:** APK artık hem 32 hem 64-bit ARM içeriyor.
+
 ## [2.1.0]
 
 ### Eklenenler
