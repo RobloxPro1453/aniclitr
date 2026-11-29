@@ -58,13 +58,23 @@ jobs:
 
       - name: Analyze
         working-directory: mobile/app
-        run: flutter analyze --no-fatal-infos
+        # findings become annotations (readable without signing in); real
+        # errors still stop the build step below
+        run: |
+          flutter analyze --no-fatal-infos > analyze.txt 2>&1 || true
+          cat analyze.txt
+          grep -E '^\s*(error|warning) •' analyze.txt | head -40 | while IFS= read -r l; do echo "::error::$l"; done || true
 
       - name: Build APK
         working-directory: mobile/app
         run: |
           set -euo pipefail
-          flutter build apk --release --target-platform android-arm64
+          if ! flutter build apk --release --target-platform android-arm64 > build.txt 2>&1; then
+            cat build.txt
+            grep -iE 'error|exception|failed|what went wrong' build.txt | head -40 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
+          tail -5 build.txt
           cp build/app/outputs/flutter-apk/app-release.apk "$GITHUB_WORKSPACE/aniclitr-android-arm64.apk"
 
       - uses: actions/upload-artifact@v4

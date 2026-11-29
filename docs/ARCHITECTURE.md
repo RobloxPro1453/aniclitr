@@ -99,6 +99,8 @@ internal/
 
 Module name: `aniclitr`. Go 1.27+.
 
+**Android app (`mobile/`).** `internal/mobileapi` is a token-guarded loopback JSON API over the same providers, matcher and extractors (`/api/trending`, `search`, `sources`, `open`, `episodes`, `play`; `play` tries Turkish subtitled variants first and skips host web pages, since the phone has no yt-dlp). `mobile/core` is the only package gomobile binds: `Start(dataDir)` sets `ANICLITR_HOME`, loads plugin packs and returns `{"port","token"}`. `mobile/app` is the Flutter UI (glass look in `lib/glass.dart`, player = `media_kit`, i.e. libmpv). Only `lib/`, `pubspec.yaml`, `MainActivity.kt`, the manifest and `proguard-rules.pro` are committed; `.github/workflows/mobile.yml` runs `flutter create` to fill in the rest of the Android project, appends the `.aar` dependency and builds `aniclitr-android-arm64.apk` (artifact on every push, attached to the release on a tag).
+
 ---
 
 ## 3. Data and control flow
