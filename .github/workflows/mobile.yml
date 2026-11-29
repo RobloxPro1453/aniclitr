@@ -56,6 +56,37 @@ jobs:
           fi
           flutter pub get
 
+      - name: Release signing (when the keystore secret is set)
+        working-directory: mobile/app
+        env:
+          KS: ${{ secrets.ANDROID_KEYSTORE_B64 }}
+        run: |
+          set -euo pipefail
+          if [ -z "$KS" ]; then
+            echo "::warning::ANDROID_KEYSTORE_B64 secret yok: APK geçici anahtarla imzalandı, yeni sürüm eskisinin üstüne kurulamaz"
+            exit 0
+          fi
+          echo "$KS" | base64 -d > android/app/aniclitr.p12
+          cat >> android/app/build.gradle.kts <<'EOF'
+
+          android {
+              signingConfigs {
+                  create("aniclitr") {
+                      storeFile = file("aniclitr.p12")
+                      storePassword = System.getenv("ANDROID_KEYSTORE_PASS")
+                      keyAlias = "aniclitr"
+                      keyPassword = System.getenv("ANDROID_KEYSTORE_PASS")
+                      storeType = "pkcs12"
+                  }
+              }
+              buildTypes {
+                  getByName("release") {
+                      signingConfig = signingConfigs.getByName("aniclitr")
+                  }
+              }
+          }
+          EOF
+
       - name: Analyze
         working-directory: mobile/app
         # findings become annotations (readable without signing in); real
@@ -67,9 +98,11 @@ jobs:
 
       - name: Build APK
         working-directory: mobile/app
+        env:
+          ANDROID_KEYSTORE_PASS: ${{ secrets.ANDROID_KEYSTORE_PASS }}
         run: |
           set -euo pipefail
-          if ! flutter build apk --release --target-platform android-arm64 > build.txt 2>&1; then
+          if ! flutter build apk --release --target-platform android-arm64 --build-number=${{ github.run_number }} > build.txt 2>&1; then
             cat build.txt
             grep -iE 'error|exception|failed|what went wrong' build.txt | head -40 | while IFS= read -r l; do echo "::error::$l"; done
             exit 1

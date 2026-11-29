@@ -3,8 +3,11 @@ import 'package:flutter/services.dart';
 import 'package:media_kit/media_kit.dart';
 
 import 'core.dart';
+import 'downloads.dart';
 import 'glass.dart';
 import 'home.dart';
+import 'library.dart';
+import 'liquid.dart';
 import 'search.dart';
 
 void main() {
@@ -17,7 +20,11 @@ void main() {
     systemNavigationBarColor: Colors.transparent,
     systemNavigationBarIconBrightness: Brightness.light,
   ));
-  Core.instance.start(); // warm the engine while the first frame draws
+  // warm the engine while the first frame draws
+  Core.instance.start().then((_) {
+    Downloads.instance.start();
+    Library.instance.refresh();
+  }).catchError((Object _) {});
   runApp(const AniApp());
 }
 
@@ -35,6 +42,15 @@ class AniApp extends StatelessWidget {
   }
 }
 
+/// Lets any screen switch tabs (e.g. "go to downloads").
+class ShellScope extends InheritedWidget {
+  const ShellScope({super.key, required this.go, required super.child});
+  final ValueChanged<int> go;
+  static ShellScope? of(BuildContext c) => c.dependOnInheritedWidgetOfExactType<ShellScope>();
+  @override
+  bool updateShouldNotify(ShellScope old) => false;
+}
+
 class Shell extends StatefulWidget {
   const Shell({super.key});
 
@@ -45,69 +61,69 @@ class Shell extends StatefulWidget {
 class _ShellState extends State<Shell> {
   int _tab = 0;
 
+  static const _pages = [HomePage(), SearchPage(), DownloadsPage(), LibraryPage()];
+
+  void _go(int i) {
+    if (i == _tab) return;
+    setState(() => _tab = i);
+    if (i == 0 || i == 3) Library.instance.refresh();
+    if (i == 2) Downloads.instance.refresh();
+  }
+
   @override
   Widget build(BuildContext context) {
     final bottom = MediaQuery.paddingOf(context).bottom;
-    return Scaffold(
-      extendBody: true,
-      body: Stack(children: [
-        IndexedStack(index: _tab, children: const [HomePage(), SearchPage()]),
-        Positioned(
-          left: 0,
-          right: 0,
-          bottom: bottom + 14,
-          child: Center(child: _TabBar(index: _tab, onTap: (i) => setState(() => _tab = i))),
-        ),
-      ]),
-    );
-  }
-}
-
-class _TabBar extends StatelessWidget {
-  const _TabBar({required this.index, required this.onTap});
-  final int index;
-  final ValueChanged<int> onTap;
-
-  static const _items = [
-    (Icons.auto_awesome_rounded, 'Keşfet'),
-    (Icons.search_rounded, 'Ara'),
-  ];
-
-  @override
-  Widget build(BuildContext context) {
-    return Glass(
-      radius: 100,
-      tint: 0.10,
-      padding: const EdgeInsets.all(6),
-      child: Row(mainAxisSize: MainAxisSize.min, children: [
-        for (var i = 0; i < _items.length; i++)
-          Pressable(
-            onTap: () => onTap(i),
-            child: AnimatedContainer(
-              duration: const Duration(milliseconds: 320),
-              curve: Curves.easeOutCubic,
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 11),
-              decoration: BoxDecoration(
-                borderRadius: BorderRadius.circular(100),
-                color: i == index ? Colors.white.withValues(alpha: 0.16) : Colors.transparent,
-              ),
-              child: Row(mainAxisSize: MainAxisSize.min, children: [
-                Icon(_items[i].$1, size: 20, color: i == index ? Tokens.ink : Tokens.faint),
-                AnimatedSize(
-                  duration: const Duration(milliseconds: 320),
-                  curve: Curves.easeOutCubic,
-                  child: i == index
-                      ? Padding(
-                          padding: const EdgeInsets.only(left: 8),
-                          child: Text(_items[i].$2,
-                              style: const TextStyle(fontWeight: FontWeight.w600, color: Tokens.ink)),
-                        )
-                      : const SizedBox.shrink(),
+    return ShellScope(
+      go: _go,
+      child: Scaffold(
+        extendBody: true,
+        resizeToAvoidBottomInset: false,
+        body: Stack(children: [
+          for (var i = 0; i < _pages.length; i++)
+            Positioned.fill(
+              child: IgnorePointer(
+                ignoring: i != _tab,
+                child: TickerMode(
+                  enabled: i == _tab,
+                  child: AnimatedOpacity(
+                    opacity: i == _tab ? 1 : 0,
+                    duration: const Duration(milliseconds: 280),
+                    curve: Tokens.ease,
+                    child: AnimatedScale(
+                      scale: i == _tab ? 1 : 0.97,
+                      duration: const Duration(milliseconds: 380),
+                      curve: Tokens.ease,
+                      child: _pages[i],
+                    ),
+                  ),
                 ),
-              ]),
+              ),
+            ),
+          Positioned(
+            left: 0,
+            right: 0,
+            bottom: bottom + 12,
+            child: Center(
+              child: ListenableBuilder(
+                listenable: Downloads.instance,
+                builder: (_, __) {
+                  final busy = Downloads.instance.info.jobs.where((j) => j.isActive || j.isQueued).length;
+                  return LiquidTabBar(
+                    index: _tab,
+                    onChanged: _go,
+                    tabs: [
+                      const LiquidTab(Icons.auto_awesome_rounded, 'Keşfet'),
+                      const LiquidTab(Icons.search_rounded, 'Ara'),
+                      LiquidTab(Icons.download_rounded, 'İndirilenler', badge: busy),
+                      const LiquidTab(Icons.video_library_rounded, 'Kitaplık'),
+                    ],
+                  );
+                },
+              ),
             ),
           ),
-      ]),
+        ]),
+      ),
     );
   }
 }

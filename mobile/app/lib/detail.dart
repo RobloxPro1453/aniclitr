@@ -1,6 +1,7 @@
 import 'dart:ui';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core.dart';
 import 'glass.dart';
@@ -18,16 +19,35 @@ const _sourceNames = {
 
 String sourceName(String id) => _sourceNames[id] ?? id;
 
+const statuses = [
+  ('izliyor', 'İzliyorum', Icons.play_circle_outline_rounded),
+  ('planlanan', 'Planlıyorum', Icons.bookmark_add_outlined),
+  ('tamamlandı', 'Tamamladım', Icons.check_circle_outline_rounded),
+  ('beklemede', 'Beklemede', Icons.pause_circle_outline_rounded),
+  ('bırakıldı', 'Bıraktım', Icons.remove_circle_outline_rounded),
+];
+
+String statusName(String s) {
+  for (final x in statuses) {
+    if (x.$1 == s) return x.$2;
+  }
+  return s;
+}
+
 class DetailPage extends StatefulWidget {
-  const DetailPage({super.key, required this.item, required this.heroTag});
+  const DetailPage({super.key, required this.item, required this.heroTag, this.resume});
   final CatalogItem item;
   final String heroTag;
+  final ContinueItem? resume; // opened from "keep watching": play right away
 
   @override
   State<DetailPage> createState() => _DetailPageState();
 }
 
 class _DetailPageState extends State<DetailPage> {
+  final _scroll = ScrollController();
+  double _offset = 0;
+
   List<Anime>? _sources;
   int _src = 0;
   Anime? _opened;
@@ -35,14 +55,44 @@ class _DetailPageState extends State<DetailPage> {
   List<Episode>? _eps;
   Object? _error;
   bool _expanded = false;
-  String? _preparing; // episode label while its link is being resolved
+  String? _preparing;
+  bool _resumed = false;
+
+  LibItem? _lib;
+  History _hist = History.empty();
+  Map<String, Local> _local = {};
+  bool _selecting = false;
+  final Set<String> _picked = {};
+  int _doneSeen = -1;
 
   Anime get _catalog => widget.item.anime;
+  bool get _direct => _catalog.source != 'anilist';
 
   @override
   void initState() {
     super.initState();
+    _scroll.addListener(() => setState(() => _offset = _scroll.offset));
+    Downloads.instance.addListener(_onDownloads);
     _findSources();
+  }
+
+  @override
+  void dispose() {
+    Downloads.instance.removeListener(_onDownloads);
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  void _onDownloads() {
+    final an = _opened;
+    if (an == null || !mounted) return;
+    final done = Downloads.instance.info.jobs.where((j) => j.animeKey == an.key && j.isDone).length;
+    if (done != _doneSeen) {
+      _doneSeen = done;
+      _loadLocal();
+    } else {
+      setState(() {});
+    }
   }
 
   Future<void> _findSources() async {
@@ -51,6 +101,16 @@ class _DetailPageState extends State<DetailPage> {
       _error = null;
     });
     try {
+      if (_direct) {
+        setState(() => _sources = [_catalog]);
+        await _openSource(0);
+        // other sources for the same title, in the background
+        final more = await Core.instance.sources(_catalog);
+        if (!mounted) return;
+        final seen = {_catalog.key};
+        setState(() => _sources = [_catalog, ...more.where((a) => seen.add(a.key))]);
+        return;
+      }
       final s = await Core.instance.sources(_catalog);
       if (!mounted) return;
       setState(() => _sources = s);
@@ -66,18 +126,61 @@ class _DetailPageState extends State<DetailPage> {
       _opened = null;
       _eps = null;
       _error = null;
+      _selecting = false;
+      _picked.clear();
     });
     try {
       final (an, season, eps) = await Core.instance.open(_sources![i]);
       if (!mounted || _src != i) return;
+      var s = season;
+      var list = eps;
+      // continue where you left off: jump to that season
+      final r = widget.resume;
+      if (r != null && !_resumed && r.season != season && r.anime.key == an.key) {
+        s = r.season;
+        list = await Core.instance.episodes(an, s);
+      }
+      if (!mounted || _src != i) return;
       setState(() {
         _opened = an;
-        _season = season;
-        _eps = eps;
+        _season = s;
+        _eps = list;
       });
+      await Future.wait([_loadState(), _loadLocal()]);
+      _maybeResume();
     } catch (e) {
       if (mounted && _src == i) setState(() => _error = e);
     }
+  }
+
+  Future<void> _loadState() async {
+    final an = _opened;
+    if (an == null) return;
+    try {
+      final (item, hist) = await Core.instance.state(_catalog.key, [an.key]);
+      if (!mounted) return;
+      setState(() {
+        _lib = item;
+        _hist = hist[an.key] ?? History.empty();
+      });
+    } catch (_) {}
+  }
+
+  Future<void> _loadLocal() async {
+    final an = _opened;
+    if (an == null) return;
+    try {
+      final (done, _) = await Core.instance.local(an);
+      if (mounted) setState(() => _local = done);
+    } catch (_) {}
+  }
+
+  void _maybeResume() {
+    final r = widget.resume, eps = _eps;
+    if (r == null || _resumed || eps == null || _opened?.key != r.anime.key) return;
+    _resumed = true;
+    final i = eps.indexWhere((e) => e.season == r.season && e.number == r.episode);
+    if (i >= 0) _play(i, startAt: r.percent >= 90 ? 0 : r.position);
   }
 
   Future<void> _openSeason(int n) async {
@@ -86,6 +189,7 @@ class _DetailPageState extends State<DetailPage> {
     setState(() {
       _season = n;
       _eps = null;
+      _picked.clear();
     });
     try {
       final eps = await Core.instance.episodes(an, n);
@@ -95,181 +199,432 @@ class _DetailPageState extends State<DetailPage> {
     }
   }
 
-  Future<void> _play(int index) async {
+  /// The episode to start with: after the last watched one.
+  int get _nextIndex {
+    final eps = _eps;
+    if (eps == null || eps.isEmpty) return 0;
+    if (_hist.episode != 0) {
+      final i = eps.indexWhere((e) => e.season == _hist.season && e.number == _hist.episode);
+      if (i >= 0) {
+        final finished = _hist.watched[eps[i].key] == true;
+        return finished && i + 1 < eps.length ? i + 1 : i;
+      }
+    }
+    final firstUnwatched = eps.indexWhere((e) => _hist.watched[e.key] != true);
+    return firstUnwatched < 0 ? 0 : firstUnwatched;
+  }
+
+  Future<void> _play(int index, {double startAt = -1}) async {
     final an = _opened, eps = _eps;
     if (an == null || eps == null || _preparing != null) return;
-    setState(() => _preparing = eps[index].label);
+    final ep = eps[index];
+    var start = startAt;
+    if (start < 0 && _hist.season == ep.season && _hist.episode == ep.number && _hist.watched[ep.key] != true) {
+      start = _hist.position;
+    }
+    Play p;
+    final loc = _local[ep.key];
+    if (loc != null) {
+      p = Play.local(loc);
+    } else {
+      setState(() => _preparing = ep.label);
+      try {
+        p = await Core.instance.play(an, ep);
+      } catch (e) {
+        if (!mounted) return;
+        setState(() => _preparing = null);
+        toast(context, 'Bu kaynakta açılamadı: $e\nÜstten başka bir kaynak seçebilirsin.');
+        return;
+      }
+      if (!mounted) return;
+      setState(() => _preparing = null);
+    }
+    final art = _catalog.poster.isNotEmpty ? _catalog.poster : an.poster;
+    await Navigator.of(context).push(PageRouteBuilder(
+      transitionDuration: const Duration(milliseconds: 420),
+      reverseTransitionDuration: const Duration(milliseconds: 300),
+      pageBuilder: (_, __, ___) => PlayerPage(
+        anime: an.withPoster(art),
+        catalog: _catalog,
+        title: _catalog.title,
+        episodes: eps,
+        index: index,
+        first: p,
+        startAt: start < 0 ? 0 : start,
+        locals: _local,
+      ),
+      transitionsBuilder: (_, a, __, child) => FadeTransition(
+        opacity: a,
+        child: ScaleTransition(scale: Tween(begin: 1.06, end: 1.0).animate(CurvedAnimation(parent: a, curve: Tokens.ease)), child: child),
+      ),
+    ));
+    if (!mounted) return;
+    await _loadState();
+    Library.instance.refresh();
+  }
+
+  // ---- library ----
+
+  Future<void> _setStatus(String? status, {bool remove = false}) async {
     try {
-      final p = await Core.instance.play(an, eps[index]);
+      final it = await Core.instance.setLibrary(_catalog, status: status, remove: remove);
       if (!mounted) return;
-      setState(() => _preparing = null);
-      await Navigator.of(context).push(PageRouteBuilder(
-        transitionDuration: const Duration(milliseconds: 420),
-        pageBuilder: (_, __, ___) =>
-            PlayerPage(anime: an, title: _catalog.title, episodes: eps, index: index, first: p),
-        transitionsBuilder: (_, a, __, child) => FadeTransition(opacity: a, child: child),
-      ));
+      setState(() => _lib = it);
+      HapticFeedback.lightImpact();
+      Library.instance.refresh();
     } catch (e) {
-      if (!mounted) return;
-      setState(() => _preparing = null);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(
-        behavior: SnackBarBehavior.floating,
-        backgroundColor: const Color(0xE6202230),
-        content: Text('Bu kaynakta açılamadı: $e\nBaşka bir kaynak deneyebilirsin.'),
-      ));
+      if (mounted) toast(context, '$e');
     }
   }
+
+  Future<void> _toggleFav() async {
+    try {
+      final it = await Core.instance.setLibrary(_catalog, fav: !(_lib?.fav ?? false));
+      if (!mounted) return;
+      setState(() => _lib = it);
+      HapticFeedback.mediumImpact();
+      Library.instance.refresh();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  void _statusSheet() {
+    showGlassSheet(
+      context,
+      (ctx) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 6),
+          child: Text('Listem', style: Theme.of(ctx).textTheme.titleMedium),
+        ),
+        for (final s in statuses)
+          SheetRow(
+            label: s.$2,
+            icon: s.$3,
+            selected: _lib?.status == s.$1,
+            onTap: () {
+              Navigator.pop(ctx);
+              _setStatus(s.$1);
+            },
+          ),
+        if (_lib != null)
+          SheetRow(
+            label: 'Listeden çıkar',
+            icon: Icons.delete_outline_rounded,
+            color: Tokens.bad,
+            onTap: () {
+              Navigator.pop(ctx);
+              _setStatus(null, remove: true);
+            },
+          ),
+        const SizedBox(height: 8),
+      ]),
+    );
+  }
+
+  // ---- downloads ----
+
+  Future<void> _download(List<Episode> eps) async {
+    final an = _opened;
+    if (an == null || eps.isEmpty) return;
+    final art = _catalog.poster.isNotEmpty ? _catalog.poster : an.poster;
+    try {
+      final n = await Downloads.instance.add(an.withPoster(art), eps);
+      if (!mounted) return;
+      HapticFeedback.mediumImpact();
+      toast(context, n == 0 ? 'Bu bölümler zaten indiriliyor ya da inmiş.' : '$n bölüm indirme sırasına eklendi.');
+      setState(() {
+        _selecting = false;
+        _picked.clear();
+      });
+    } catch (e) {
+      if (mounted) toast(context, 'İndirilemedi: $e');
+    }
+  }
+
+  void _downloadSheet() {
+    final eps = _eps ?? const <Episode>[];
+    final notDl = eps.where((e) => _local[e.key] == null).toList();
+    final unwatched = notDl.where((e) => _hist.watched[e.key] != true).toList();
+    final next5 = notDl.skip(_nextIndex.clamp(0, notDl.length)).take(5).toList();
+    showGlassSheet(
+      context,
+      (ctx) => Column(mainAxisSize: MainAxisSize.min, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 16, 22, 2),
+          child: Text('Bölüm indir', style: Theme.of(ctx).textTheme.titleMedium),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 8),
+          child: Text('${sourceName(_opened?.source ?? '')} · ayarlardaki kalitede', style: Theme.of(ctx).textTheme.bodySmall),
+        ),
+        SheetRow(
+          label: 'Bu sezonun tamamı',
+          detail: '${notDl.length} bölüm',
+          icon: Icons.download_for_offline_rounded,
+          onTap: notDl.isEmpty
+              ? null
+              : () {
+                  Navigator.pop(ctx);
+                  _download(notDl);
+                },
+        ),
+        if (unwatched.length != notDl.length && unwatched.isNotEmpty)
+          SheetRow(
+            label: 'İzlemediklerim',
+            detail: '${unwatched.length} bölüm',
+            icon: Icons.visibility_off_outlined,
+            onTap: () {
+              Navigator.pop(ctx);
+              _download(unwatched);
+            },
+          ),
+        if (next5.isNotEmpty)
+          SheetRow(
+            label: 'Sıradaki ${next5.length} bölüm',
+            icon: Icons.playlist_play_rounded,
+            onTap: () {
+              Navigator.pop(ctx);
+              _download(next5);
+            },
+          ),
+        SheetRow(
+          label: 'Bölüm seç…',
+          icon: Icons.checklist_rounded,
+          onTap: () {
+            Navigator.pop(ctx);
+            setState(() => _selecting = true);
+          },
+        ),
+        const SizedBox(height: 8),
+      ]),
+    );
+  }
+
+  // ---- build ----
 
   @override
   Widget build(BuildContext context) {
     final top = MediaQuery.paddingOf(context).top;
+    final bottom = MediaQuery.paddingOf(context).bottom;
     final item = widget.item;
     final a = _catalog;
     final tt = Theme.of(context).textTheme;
     final backdrop = item.banner.isNotEmpty ? item.banner : a.poster;
+    // stretch on pull-down, drift and fade on scroll
+    final pull = (-_offset).clamp(0.0, 200.0);
+    final drift = _offset.clamp(0.0, 400.0);
     return Scaffold(
       body: Ambient(
         color: parseHex(item.color),
         child: Stack(children: [
-          // the backdrop: banner, softly blurred and faded into the night
           Positioned(
-            top: 0,
+            top: -drift * 0.45,
             left: 0,
             right: 0,
-            height: 360 + top,
-            child: ShaderMask(
-              shaderCallback: (r) => const LinearGradient(
-                begin: Alignment.topCenter,
-                end: Alignment.bottomCenter,
-                colors: [Colors.white, Colors.transparent],
-              ).createShader(r),
-              blendMode: BlendMode.dstIn,
-              child: ImageFiltered(
-                imageFilter: ImageFilter.blur(sigmaX: 6, sigmaY: 6),
-                child: Opacity(opacity: 0.55, child: Poster(backdrop, radius: 0)),
+            height: 380 + top + pull,
+            child: Opacity(
+              opacity: (1 - drift / 420).clamp(0.0, 1.0),
+              child: ShaderMask(
+                shaderCallback: (r) => const LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Colors.white, Colors.transparent],
+                ).createShader(r),
+                blendMode: BlendMode.dstIn,
+                child: ImageFiltered(
+                  imageFilter: ImageFilter.blur(sigmaX: 5, sigmaY: 5),
+                  child: Opacity(opacity: 0.6, child: Poster(backdrop, radius: 0)),
+                ),
               ),
             ),
           ),
           CustomScrollView(
-            physics: const BouncingScrollPhysics(),
+            controller: _scroll,
+            physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
             slivers: [
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.fromLTRB(Tokens.pad, top + 70, Tokens.pad, 0),
-                  child: Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
-                    Hero(
-                      tag: widget.heroTag,
-                      child: SizedBox(
-                        width: 118,
-                        height: 168,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(Tokens.radiusSm),
-                            boxShadow: const [BoxShadow(color: Color(0x80000000), blurRadius: 30, offset: Offset(0, 14))],
-                          ),
-                          child: Poster(a.poster),
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 16),
-                    Expanded(
-                      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                        Text(a.title, style: tt.titleLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
-                        if (a.altTitle.isNotEmpty) ...[
-                          const SizedBox(height: 4),
-                          Text(a.altTitle, style: tt.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
-                        ],
-                        const SizedBox(height: 10),
-                        Text(
-                          [
-                            if (a.kind.isNotEmpty) a.kind,
-                            if (item.season.isNotEmpty) item.season,
-                            if (item.studio.isNotEmpty) item.studio,
-                          ].join('  ·  '),
-                          style: tt.bodySmall,
-                        ),
-                      ]),
-                    ),
-                  ]),
-                ),
-              ),
-              SliverToBoxAdapter(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(Tokens.pad, 18, Tokens.pad, 0),
-                  child: Wrap(spacing: 8, runSpacing: 8, children: [
-                    if (item.score > 0) Pill('★ ${(item.score / 10).toStringAsFixed(1)}'),
-                    if (a.epCount > 0) Pill('${a.epCount} bölüm'),
-                    for (final g in a.genres.take(4)) Pill(g),
-                  ]),
-                ),
-              ),
-              if (a.description.isNotEmpty)
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(Tokens.pad, 16, Tokens.pad, 0),
-                    child: GestureDetector(
-                      onTap: () => setState(() => _expanded = !_expanded),
-                      child: AnimatedSize(
-                        duration: const Duration(milliseconds: 360),
-                        curve: Curves.easeOutCubic,
-                        alignment: Alignment.topCenter,
-                        child: Text(
-                          a.description,
-                          maxLines: _expanded ? null : 4,
-                          overflow: _expanded ? TextOverflow.visible : TextOverflow.fade,
-                          style: tt.bodyMedium,
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-              SliverToBoxAdapter(child: _playButton()),
+              SliverToBoxAdapter(child: _header(top, tt)),
+              SliverToBoxAdapter(child: _actions()),
+              if (a.description.isNotEmpty) SliverToBoxAdapter(child: _description(tt)),
               SliverToBoxAdapter(child: _sourcePicker(tt)),
               if (_opened != null && _opened!.seasons.length > 1) SliverToBoxAdapter(child: _seasonPicker()),
               ..._episodeList(tt),
-              const SliverToBoxAdapter(child: SizedBox(height: 60)),
+              SliverToBoxAdapter(child: SizedBox(height: 40 + bottom + (_selecting ? 80 : 0))),
             ],
           ),
           Positioned(
             top: top + 8,
             left: 14,
-            child: Pressable(
-              onTap: () => Navigator.of(context).maybePop(),
-              child: const Glass(
-                radius: 100,
-                padding: EdgeInsets.all(10),
-                child: Icon(Icons.arrow_back_ios_new_rounded, size: 18, color: Tokens.ink),
-              ),
-            ),
+            child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
           ),
+          if (_selecting) _selectionBar(bottom),
           if (_preparing != null) _preparingOverlay(tt),
         ]),
       ),
     );
   }
 
-  Widget _playButton() {
+  Widget _header(double top, TextTheme tt) {
+    final item = widget.item;
+    final a = _catalog;
+    return Padding(
+      padding: EdgeInsets.fromLTRB(Tokens.pad, top + 74, Tokens.pad, 0),
+      child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Row(crossAxisAlignment: CrossAxisAlignment.end, children: [
+          Hero(
+            tag: widget.heroTag,
+            child: SizedBox(
+              width: 122,
+              height: 174,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Tokens.radiusSm),
+                  boxShadow: const [BoxShadow(color: Color(0x99000000), blurRadius: 34, offset: Offset(0, 16))],
+                ),
+                child: Poster(a.poster),
+              ),
+            ),
+          ),
+          const SizedBox(width: 16),
+          Expanded(
+            child: Appear(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(a.title, style: tt.titleLarge, maxLines: 3, overflow: TextOverflow.ellipsis),
+                if (a.altTitle.isNotEmpty) ...[
+                  const SizedBox(height: 4),
+                  Text(a.altTitle, style: tt.bodySmall, maxLines: 2, overflow: TextOverflow.ellipsis),
+                ],
+                const SizedBox(height: 10),
+                Text(
+                  [
+                    if (a.kind.isNotEmpty) a.kind,
+                    if (item.season.isNotEmpty) item.season else if (a.year > 0) '${a.year}',
+                    if (item.studio.isNotEmpty) item.studio,
+                  ].join('  ·  '),
+                  style: tt.bodySmall,
+                ),
+              ]),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 16),
+        Appear(
+          index: 1,
+          child: Wrap(spacing: 8, runSpacing: 8, children: [
+            if (item.score > 0) Pill((item.score / 10).toStringAsFixed(1), icon: Icons.star_rounded, color: Tokens.warn),
+            if (a.epCount > 0) Pill('${a.epCount} bölüm'),
+            if (item.nextEp > 0) Pill('${item.nextEp}. bölüm ${_airsIn(item.nextAt)}', icon: Icons.schedule_rounded, color: Tokens.accent),
+            for (final g in a.genres.take(4)) Pill(g),
+          ]),
+        ),
+      ]),
+    );
+  }
+
+  String _airsIn(int at) {
+    if (at <= 0) return 'yolda';
+    final d = DateTime.fromMillisecondsSinceEpoch(at * 1000).difference(DateTime.now());
+    if (d.isNegative) return 'yayında';
+    if (d.inDays >= 1) return '${d.inDays} gün sonra';
+    if (d.inHours >= 1) return '${d.inHours} saat sonra';
+    return '${d.inMinutes} dk sonra';
+  }
+
+  Widget _actions() {
     final ready = _eps != null && _eps!.isNotEmpty;
+    final next = ready ? _eps![_nextIndex] : null;
+    final cont = next != null && (_hist.episode != 0);
+    final label = !ready
+        ? (_sources != null && _sources!.isEmpty ? 'Kaynak bulunamadı' : 'Kaynaklar aranıyor…')
+        : cont
+            ? '${next?.label ?? 1}. bölümden devam et'
+            : '${next?.label ?? 1}. bölümden izle';
+    final inList = _lib != null;
     return Padding(
       padding: const EdgeInsets.fromLTRB(Tokens.pad, 22, Tokens.pad, 0),
-      child: Pressable(
-        onTap: ready ? () => _play(0) : null,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          opacity: ready ? 1 : 0.45,
-          child: Container(
-            height: 54,
-            alignment: Alignment.center,
-            decoration: BoxDecoration(
-              borderRadius: BorderRadius.circular(18),
-              color: Tokens.ink,
-              boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: 0.12), blurRadius: 24)],
+      child: Appear(
+        index: 2,
+        child: Row(children: [
+          Expanded(
+            child: Pressable(
+              onTap: ready ? () => _play(_nextIndex) : null,
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 400),
+                curve: Tokens.ease,
+                height: 54,
+                alignment: Alignment.center,
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(18),
+                  color: ready ? Tokens.ink : Tokens.ink.withValues(alpha: 0.35),
+                  boxShadow: [BoxShadow(color: Colors.white.withValues(alpha: ready ? 0.16 : 0), blurRadius: 26)],
+                ),
+                child: Row(mainAxisSize: MainAxisSize.min, children: [
+                  if (!ready && !(_sources != null && _sources!.isEmpty))
+                    const Padding(padding: EdgeInsets.only(right: 8), child: Spinner())
+                  else
+                    const Icon(Icons.play_arrow_rounded, color: Tokens.bg, size: 26),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(label,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(color: Tokens.bg, fontSize: 16, fontWeight: FontWeight.w700)),
+                  ),
+                ]),
+              ),
             ),
-            child: Row(mainAxisSize: MainAxisSize.min, children: [
-              const Icon(Icons.play_arrow_rounded, color: Tokens.bg, size: 26),
-              const SizedBox(width: 6),
-              Text(ready ? '1. bölümden izle' : 'Kaynaklar aranıyor…',
-                  style: const TextStyle(color: Tokens.bg, fontSize: 16, fontWeight: FontWeight.w700)),
+          ),
+          const SizedBox(width: 10),
+          _square(inList ? Icons.bookmark_rounded : Icons.bookmark_add_outlined, _statusSheet,
+              active: inList, tip: inList ? statusName(_lib!.status) : null),
+          const SizedBox(width: 10),
+          _square((_lib?.fav ?? false) ? Icons.favorite_rounded : Icons.favorite_border_rounded, _toggleFav,
+              active: _lib?.fav ?? false, activeColor: Tokens.bad),
+          const SizedBox(width: 10),
+          _square(Icons.download_rounded, ready ? _downloadSheet : null),
+        ]),
+      ),
+    );
+  }
+
+  Widget _square(IconData icon, VoidCallback? onTap, {bool active = false, Color activeColor = Tokens.accent, String? tip}) {
+    return Pressable(
+      onTap: onTap,
+      scale: 0.88,
+      child: Glass(
+        radius: 18,
+        child: SizedBox(
+          width: 54,
+          height: 54,
+          child: AnimatedSwitcher(
+            duration: const Duration(milliseconds: 300),
+            transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.elasticOut), child: c),
+            child: Icon(icon, key: ValueKey(icon), color: active ? activeColor : (onTap == null ? Tokens.faint : Tokens.ink)),
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _description(TextTheme tt) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(Tokens.pad, 20, Tokens.pad, 0),
+      child: Appear(
+        index: 3,
+        child: GestureDetector(
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: AnimatedSize(
+            duration: const Duration(milliseconds: 380),
+            curve: Tokens.ease,
+            alignment: Alignment.topCenter,
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              Text(
+                _catalog.description,
+                maxLines: _expanded ? null : 4,
+                overflow: _expanded ? TextOverflow.visible : TextOverflow.fade,
+                style: tt.bodyMedium,
+              ),
+              const SizedBox(height: 4),
+              Text(_expanded ? 'Daha az' : 'Devamı', style: const TextStyle(color: Tokens.accent, fontWeight: FontWeight.w600)),
             ]),
           ),
         ),
@@ -284,7 +639,11 @@ class _DetailPageState extends State<DetailPage> {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-          child: Text('Kaynak', style: tt.titleMedium),
+          child: Row(children: [
+            Text('Kaynak', style: tt.titleMedium),
+            const SizedBox(width: 8),
+            if (s != null && s.isNotEmpty) Text('${s.length} sitede bulundu', style: tt.bodySmall),
+          ]),
         ),
         const SizedBox(height: 10),
         SizedBox(
@@ -304,7 +663,7 @@ class _DetailPageState extends State<DetailPage> {
               : s.isEmpty
                   ? Padding(
                       padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-                      child: Text('Bu anime hiçbir Türkçe kaynakta bulunamadı.', style: tt.bodySmall),
+                      child: Text('Bu anime hiçbir kaynakta bulunamadı.', style: tt.bodySmall),
                     )
                   : ListView.separated(
                       scrollDirection: Axis.horizontal,
@@ -312,8 +671,10 @@ class _DetailPageState extends State<DetailPage> {
                       padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
                       itemCount: s.length,
                       separatorBuilder: (_, __) => const SizedBox(width: 8),
-                      itemBuilder: (_, i) => Pill(sourceName(s[i].source),
-                          selected: i == _src, onTap: i == _src ? null : () => _openSource(i)),
+                      itemBuilder: (_, i) => Appear(
+                        index: i,
+                        child: Pill(sourceName(s[i].source), selected: i == _src, onTap: i == _src ? null : () => _openSource(i)),
+                      ),
                     ),
         ),
       ]),
@@ -340,19 +701,40 @@ class _DetailPageState extends State<DetailPage> {
   }
 
   List<Widget> _episodeList(TextTheme tt) {
+    final eps = _eps;
     final header = SliverToBoxAdapter(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(Tokens.pad, 26, Tokens.pad, 10),
-        child: Text('Bölümler', style: tt.titleMedium),
+        child: Row(children: [
+          Expanded(child: Text('Bölümler', style: tt.titleMedium)),
+          if (eps != null && eps.isNotEmpty)
+            Text('${eps.where((e) => _hist.watched[e.key] == true).length}/${eps.length} izlendi', style: tt.bodySmall),
+          if (_selecting) ...[
+            const SizedBox(width: 10),
+            Pill(
+              _picked.length == eps?.length ? 'Hiçbiri' : 'Tümü',
+              onTap: () => setState(() {
+                if (_picked.length == eps?.length) {
+                  _picked.clear();
+                } else {
+                  _picked
+                    ..clear()
+                    ..addAll(eps!.map((e) => e.key));
+                }
+              }),
+            ),
+          ],
+        ]),
       ),
     );
     if (_error != null) {
       return [
         header,
-        SliverToBoxAdapter(child: Notice('$_error', onRetry: _sources == null || _sources!.isEmpty ? _findSources : () => _openSource(_src))),
+        SliverToBoxAdapter(
+          child: Notice('$_error', onRetry: _sources == null || _sources!.isEmpty ? _findSources : () => _openSource(_src)),
+        ),
       ];
     }
-    final eps = _eps;
     if (_sources != null && _sources!.isEmpty) return const [];
     if (eps == null) {
       return [
@@ -360,9 +742,9 @@ class _DetailPageState extends State<DetailPage> {
         SliverPadding(
           padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
           sliver: SliverList.separated(
-            itemCount: 5,
+            itemCount: 6,
             separatorBuilder: (_, __) => const SizedBox(height: 8),
-            itemBuilder: (_, __) => const Shimmer(height: 56),
+            itemBuilder: (_, __) => const Shimmer(height: 62),
           ),
         ),
       ];
@@ -370,6 +752,7 @@ class _DetailPageState extends State<DetailPage> {
     if (eps.isEmpty) {
       return [header, const SliverToBoxAdapter(child: Notice('Bu sezonda bölüm yok.', icon: Icons.inbox_rounded))];
     }
+    final next = _nextIndex;
     return [
       header,
       SliverPadding(
@@ -377,37 +760,147 @@ class _DetailPageState extends State<DetailPage> {
         sliver: SliverList.separated(
           itemCount: eps.length,
           separatorBuilder: (_, __) => const SizedBox(height: 8),
-          itemBuilder: (_, i) {
-            final e = eps[i];
-            return Pressable(
-              scale: 0.98,
-              onTap: () => _play(i),
-              child: Glass(
-                radius: 16,
-                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-                child: Row(children: [
-                  SizedBox(
-                    width: 40,
-                    child: Text(e.label,
-                        style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700, color: Tokens.ink)),
-                  ),
-                  Expanded(
-                    child: Text(
-                      e.title.isNotEmpty ? e.title : '${e.label}. bölüm',
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: tt.bodyMedium?.copyWith(color: Tokens.ink),
-                    ),
-                  ),
-                  if (e.filler) ...[const Pill('dolgu'), const SizedBox(width: 8)],
-                  const Icon(Icons.play_arrow_rounded, color: Tokens.sub),
-                ]),
-              ),
-            );
-          },
+          itemBuilder: (_, i) => Appear(index: i, child: _episodeRow(eps[i], i, i == next, tt)),
         ),
       ),
     ];
+  }
+
+  Widget _episodeRow(Episode e, int i, bool isNext, TextTheme tt) {
+    final watched = _hist.watched[e.key] == true;
+    final part = _hist.progress[e.key] ?? 0;
+    final local = _local[e.key];
+    final job = _opened == null ? null : Downloads.instance.jobFor(_opened!.key, e.season, e.number);
+    final picked = _picked.contains(e.key);
+    return Pressable(
+      scale: 0.98,
+      onTap: _selecting
+          ? () => setState(() => picked ? _picked.remove(e.key) : _picked.add(e.key))
+          : () => _play(i),
+      onLongPress: _selecting
+          ? null
+          : () => setState(() {
+                _selecting = true;
+                _picked.add(e.key);
+              }),
+      child: Glass(
+        radius: 18,
+        tint: isNext ? 0.13 : 0.07,
+        padding: const EdgeInsets.fromLTRB(14, 12, 10, 12),
+        child: Column(children: [
+          Row(children: [
+            AnimatedSwitcher(
+              duration: const Duration(milliseconds: 250),
+              transitionBuilder: (c, a) => ScaleTransition(scale: a, child: c),
+              child: _selecting
+                  ? Icon(picked ? Icons.check_circle_rounded : Icons.radio_button_unchecked_rounded,
+                      key: ValueKey(picked), color: picked ? Tokens.accent : Tokens.faint)
+                  : SizedBox(
+                      key: const ValueKey('n'),
+                      width: 30,
+                      child: Text(e.label,
+                          style: TextStyle(
+                              fontSize: 17, fontWeight: FontWeight.w800, color: watched ? Tokens.faint : Tokens.ink)),
+                    ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(
+                  e.title.isNotEmpty ? e.title : '${e.label}. bölüm',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: tt.bodyMedium?.copyWith(color: watched ? Tokens.sub : Tokens.ink, fontWeight: FontWeight.w500),
+                ),
+                if (isNext || watched || local != null || e.filler)
+                  Padding(
+                    padding: const EdgeInsets.only(top: 2),
+                    child: Text(
+                      [
+                        if (isNext && !watched) _hist.episode != 0 ? 'Sıradaki' : 'Buradan başla',
+                        if (watched) 'İzlendi',
+                        if (local != null) 'İndirildi',
+                        if (e.filler) 'Dolgu',
+                      ].join(' · '),
+                      style: TextStyle(fontSize: 12, color: isNext && !watched ? Tokens.accent : Tokens.faint, fontWeight: FontWeight.w600),
+                    ),
+                  ),
+              ]),
+            ),
+            if (watched) const Padding(padding: EdgeInsets.only(right: 4), child: Icon(Icons.check_rounded, color: Tokens.good, size: 20)),
+            if (!_selecting) _dlButton(e, local, job),
+          ]),
+          if (part > 0 && !watched) ...[const SizedBox(height: 10), Bar(value: part / 100, height: 3)],
+        ]),
+      ),
+    );
+  }
+
+  Widget _dlButton(Episode e, Local? local, Job? job) {
+    Widget child;
+    VoidCallback? tap;
+    if (local != null) {
+      child = const Icon(Icons.offline_pin_rounded, key: ValueKey('ok'), color: Tokens.good, size: 24);
+    } else if (job != null && (job.isActive || job.isQueued)) {
+      child = Ring(
+        key: const ValueKey('ring'),
+        value: job.isQueued ? 0.02 : job.frac,
+        size: 26,
+        child: const Icon(Icons.stop_rounded, size: 12, color: Tokens.ink),
+      );
+      tap = () => Downloads.instance.act('cancel', id: job.id);
+    } else if (job != null && job.isFailed) {
+      child = const Icon(Icons.error_outline_rounded, key: ValueKey('err'), color: Tokens.bad, size: 22);
+      tap = () => Downloads.instance.act('retry', id: job.id);
+    } else {
+      child = const Icon(Icons.download_rounded, key: ValueKey('dl'), color: Tokens.sub, size: 22);
+      tap = () => _download([e]);
+    }
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: tap == null
+          ? null
+          : () {
+              HapticFeedback.selectionClick();
+              tap!();
+            },
+      child: Padding(
+        padding: const EdgeInsets.all(8),
+        child: AnimatedSwitcher(
+          duration: const Duration(milliseconds: 300),
+          transitionBuilder: (c, a) => ScaleTransition(scale: CurvedAnimation(parent: a, curve: Curves.easeOutBack), child: c),
+          child: child,
+        ),
+      ),
+    );
+  }
+
+  Widget _selectionBar(double bottom) {
+    final eps = _eps ?? const <Episode>[];
+    final chosen = eps.where((e) => _picked.contains(e.key)).toList();
+    return Positioned(
+      left: 14,
+      right: 14,
+      bottom: bottom + 14,
+      child: Appear(
+        child: Glass(
+          radius: 24,
+          tint: 0.12,
+          padding: const EdgeInsets.all(8),
+          child: Row(children: [
+            Pill('Vazgeç', onTap: () => setState(() {
+                  _selecting = false;
+                  _picked.clear();
+                })),
+            Expanded(
+              child: Text('${chosen.length} bölüm seçildi',
+                  textAlign: TextAlign.center, style: const TextStyle(color: Tokens.ink, fontWeight: FontWeight.w600)),
+            ),
+            Pill('İndir', icon: Icons.download_rounded, selected: true, onTap: chosen.isEmpty ? null : () => _download(chosen)),
+          ]),
+        ),
+      ),
+    );
   }
 
   Widget _preparingOverlay(TextTheme tt) {
@@ -416,20 +909,25 @@ class _DetailPageState extends State<DetailPage> {
         tween: Tween(begin: 0, end: 1),
         duration: const Duration(milliseconds: 260),
         builder: (_, t, child) => Opacity(opacity: t, child: child),
-        child: ColoredBox(
-          color: const Color(0x66000000),
-          child: Center(
-            child: Glass(
-              radius: 24,
-              tint: 0.12,
-              padding: const EdgeInsets.symmetric(horizontal: 26, vertical: 22),
-              child: Column(mainAxisSize: MainAxisSize.min, children: [
-                const CircularProgressIndicator.adaptive(),
-                const SizedBox(height: 14),
-                Text('$_preparing. bölüm hazırlanıyor', style: tt.titleMedium),
-                const SizedBox(height: 2),
-                Text(sourceName(_sources![_src].source), style: tt.bodySmall),
-              ]),
+        child: GestureDetector(
+          onTap: () {},
+          child: ColoredBox(
+            color: const Color(0x80000000),
+            child: Center(
+              child: Appear(
+                child: Glass(
+                  radius: 26,
+                  tint: 0.12,
+                  padding: const EdgeInsets.symmetric(horizontal: 28, vertical: 24),
+                  child: Column(mainAxisSize: MainAxisSize.min, children: [
+                    const Spinner(size: 22),
+                    const SizedBox(height: 16),
+                    Text('$_preparing. bölüm hazırlanıyor', style: tt.titleMedium),
+                    const SizedBox(height: 2),
+                    Text(sourceName(_sources![_src].source), style: tt.bodySmall),
+                  ]),
+                ),
+              ),
             ),
           ),
         ),

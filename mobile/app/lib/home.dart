@@ -4,8 +4,8 @@ import 'core.dart';
 import 'detail.dart';
 import 'glass.dart';
 
-void openDetail(BuildContext context, CatalogItem item, String heroTag) {
-  Navigator.of(context).push(MaterialPageRoute(builder: (_) => DetailPage(item: item, heroTag: heroTag)));
+void openDetail(BuildContext context, CatalogItem item, String heroTag, {ContinueItem? resume}) {
+  Navigator.of(context).push(MaterialPageRoute(builder: (_) => DetailPage(item: item, heroTag: heroTag, resume: resume)));
 }
 
 class HomePage extends StatefulWidget {
@@ -17,124 +17,252 @@ class HomePage extends StatefulWidget {
 
 class _HomePageState extends State<HomePage> {
   late Future<List<CatalogItem>> _load = Core.instance.trending();
-  final _page = PageController(viewportFraction: 0.88);
-  double _pageAt = 0;
+  final _page = PageController(viewportFraction: 0.86);
+  final _pageAt = ValueNotifier<double>(0);
   Color _glow = Tokens.accent;
 
   @override
   void initState() {
     super.initState();
-    _page.addListener(() => setState(() => _pageAt = _page.page ?? 0));
+    _page.addListener(() => _pageAt.value = _page.page ?? 0);
   }
 
   @override
   void dispose() {
     _page.dispose();
+    _pageAt.dispose();
     super.dispose();
   }
 
-  void _retry() => setState(() => _load = Core.instance.trending());
+  Future<void> _refresh() async {
+    setState(() => _load = Core.instance.trending());
+    await Future.wait([_load.catchError((_) => <CatalogItem>[]), Library.instance.refresh()]);
+  }
 
   @override
   Widget build(BuildContext context) {
-    final top = MediaQuery.paddingOf(context).top;
-    return Ambient(
-      color: _glow,
-      child: FutureBuilder<List<CatalogItem>>(
-        future: _load,
-        builder: (context, snap) {
-          if (snap.hasError) {
-            return Notice('Katalog yüklenemedi.\n${snap.error}', onRetry: _retry);
-          }
-          final items = snap.data;
-          final hero = items?.where((c) => c.banner.isNotEmpty).take(6).toList() ?? const <CatalogItem>[];
-          final row = items?.skip(6).take(20).toList() ?? const <CatalogItem>[];
-          final rest = items?.skip(26).toList() ?? const <CatalogItem>[];
-          return RefreshIndicator.adaptive(
-            onRefresh: () async {
-              _retry();
-              await _load;
-            },
-            child: CustomScrollView(
-              physics: const BouncingScrollPhysics(parent: AlwaysScrollableScrollPhysics()),
-              slivers: [
+    return FutureBuilder<List<CatalogItem>>(
+      future: _load,
+      builder: (context, snap) {
+        final items = snap.data;
+        final hero = items?.where((c) => c.banner.isNotEmpty).take(7).toList() ?? const <CatalogItem>[];
+        final row = items?.skip(7).take(20).toList() ?? const <CatalogItem>[];
+        final rest = items?.skip(27).toList() ?? const <CatalogItem>[];
+        return LargeTitlePage(
+          title: 'Keşfet',
+          kicker: _greeting(),
+          glow: _glow,
+          onRefresh: _refresh,
+          slivers: [
+            const SliverToBoxAdapter(child: _ContinueRow()),
+            if (snap.hasError)
+              SliverToBoxAdapter(child: Notice('Katalog yüklenemedi.\n${snap.error}', onRetry: _refresh))
+            else ...[
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 236,
+                  child: items == null
+                      ? const Padding(
+                          padding: EdgeInsets.symmetric(horizontal: Tokens.pad),
+                          child: Shimmer(radius: Tokens.radius),
+                        )
+                      : PageView.builder(
+                          controller: _page,
+                          itemCount: hero.length,
+                          onPageChanged: (i) => setState(() => _glow = parseHex(hero[i].color)),
+                          itemBuilder: (_, i) => ValueListenableBuilder<double>(
+                            valueListenable: _pageAt,
+                            builder: (_, at, __) => _HeroCard(item: hero[i], offset: i - at),
+                          ),
+                        ),
+                ),
+              ),
+              if (items != null && hero.length > 1)
                 SliverToBoxAdapter(
                   child: Padding(
-                    padding: EdgeInsets.fromLTRB(Tokens.pad, top + 18, Tokens.pad, 14),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                      Text('BU SEZON', style: Theme.of(context).textTheme.bodySmall?.copyWith(letterSpacing: 1.4)),
-                      const SizedBox(height: 2),
-                      Text('Keşfet', style: Theme.of(context).textTheme.displaySmall),
-                    ]),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 230,
-                    child: items == null
-                        ? const Padding(
-                            padding: EdgeInsets.symmetric(horizontal: Tokens.pad),
-                            child: Shimmer(radius: Tokens.radius),
-                          )
-                        : PageView.builder(
-                            controller: _page,
-                            itemCount: hero.length,
-                            onPageChanged: (i) => setState(() => _glow = parseHex(hero[i].color)),
-                            itemBuilder: (_, i) => _HeroCard(item: hero[i], offset: i - _pageAt),
+                    padding: const EdgeInsets.only(top: 12),
+                    child: ValueListenableBuilder<double>(
+                      valueListenable: _pageAt,
+                      builder: (_, at, __) => Row(mainAxisAlignment: MainAxisAlignment.center, children: [
+                        for (var i = 0; i < hero.length; i++)
+                          Container(
+                            margin: const EdgeInsets.symmetric(horizontal: 3),
+                            width: 6 + 14 * (1 - (at - i).abs()).clamp(0.0, 1.0),
+                            height: 6,
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(6),
+                              color: Color.lerp(Tokens.faint, Tokens.ink, (1 - (at - i).abs()).clamp(0.0, 1.0)),
+                            ),
                           ),
+                      ]),
+                    ),
                   ),
                 ),
-                _sectionTitle(context, 'Şu an popüler'),
-                SliverToBoxAdapter(
-                  child: SizedBox(
-                    height: 236,
+              sectionTitle(context, 'Şu an popüler'),
+              SliverToBoxAdapter(
+                child: SizedBox(
+                  height: 240,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    physics: const BouncingScrollPhysics(),
+                    padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
+                    itemCount: items == null ? 6 : row.length,
+                    separatorBuilder: (_, __) => const SizedBox(width: 14),
+                    itemBuilder: (_, i) => SizedBox(
+                      width: 130,
+                      child: items == null
+                          ? const Shimmer()
+                          : Appear(index: i, child: PosterTile(item: row[i], tag: 'row-${row[i].anime.key}', rank: i + 1)),
+                    ),
+                  ),
+                ),
+              ),
+              sectionTitle(context, 'Sezonun tamamı'),
+              SliverPadding(
+                padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
+                sliver: SliverGrid(
+                  gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: 3,
+                    mainAxisSpacing: 18,
+                    crossAxisSpacing: 12,
+                    childAspectRatio: 0.52,
+                  ),
+                  delegate: SliverChildBuilderDelegate(
+                    (_, i) => items == null
+                        ? const Shimmer()
+                        : Appear(index: i % 9, child: PosterTile(item: rest[i], tag: 'grid-${rest[i].anime.key}')),
+                    childCount: items == null ? 9 : rest.length,
+                  ),
+                ),
+              ),
+            ],
+          ],
+        );
+      },
+    );
+  }
+
+  String _greeting() {
+    final h = DateTime.now().hour;
+    if (h < 6) return 'İyi geceler';
+    if (h < 12) return 'Günaydın';
+    if (h < 18) return 'İyi günler';
+    return 'İyi akşamlar';
+  }
+}
+
+/// "Keep watching": the last episodes with how far you got.
+class _ContinueRow extends StatelessWidget {
+  const _ContinueRow();
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Library.instance,
+      builder: (context, _) {
+        final cont = Library.instance.info.cont;
+        return AnimatedSize(
+          duration: const Duration(milliseconds: 420),
+          curve: Tokens.ease,
+          child: cont.isEmpty
+              ? const SizedBox(width: double.infinity)
+              : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(Tokens.pad, 6, Tokens.pad, 12),
+                    child: Text('İzlemeye devam et', style: Theme.of(context).textTheme.titleLarge),
+                  ),
+                  SizedBox(
+                    height: 150,
                     child: ListView.separated(
                       scrollDirection: Axis.horizontal,
                       physics: const BouncingScrollPhysics(),
                       padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
-                      itemCount: items == null ? 6 : row.length,
-                      separatorBuilder: (_, __) => const SizedBox(width: 14),
-                      itemBuilder: (_, i) => SizedBox(
-                        width: 128,
-                        child: items == null
-                            ? const Shimmer()
-                            : PosterTile(item: row[i], tag: 'row-${row[i].anime.key}'),
-                      ),
+                      itemCount: cont.length,
+                      separatorBuilder: (_, __) => const SizedBox(width: 12),
+                      itemBuilder: (_, i) => Appear(index: i, child: ContinueCard(c: cont[i])),
                     ),
                   ),
+                  const SizedBox(height: 22),
+                ]),
+        );
+      },
+    );
+  }
+}
+
+class ContinueCard extends StatelessWidget {
+  const ContinueCard({super.key, required this.c, this.width = 250});
+  final ContinueItem c;
+  final double width;
+
+  @override
+  Widget build(BuildContext context) {
+    final tag = 'cont-${c.anime.key}';
+    final frac = c.duration > 0 ? c.position / c.duration : c.percent / 100;
+    final left = c.duration > 0 ? Duration(seconds: (c.duration - c.position).round()) : Duration.zero;
+    return Pressable(
+      scale: 0.96,
+      onTap: () => openDetail(context, CatalogItem.of(c.anime), tag, resume: c),
+      onLongPress: () => showGlassSheet(
+        context,
+        (ctx) => Column(mainAxisSize: MainAxisSize.min, children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(22, 16, 22, 8),
+            child: Text(c.anime.title, style: Theme.of(ctx).textTheme.titleMedium, maxLines: 1, overflow: TextOverflow.ellipsis),
+          ),
+          SheetRow(
+            label: 'Listeden kaldır',
+            icon: Icons.remove_circle_outline_rounded,
+            color: Tokens.bad,
+            onTap: () async {
+              Navigator.pop(ctx);
+              await Core.instance.forget(c.anime);
+              await Library.instance.refresh();
+            },
+          ),
+          const SizedBox(height: 8),
+        ]),
+      ),
+      child: SizedBox(
+        width: width,
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(20),
+          child: Stack(fit: StackFit.expand, children: [
+            Hero(tag: tag, child: Poster(c.anime.poster, radius: 0)),
+            const DecoratedBox(
+              decoration: BoxDecoration(
+                gradient: LinearGradient(
+                  begin: Alignment.topCenter,
+                  end: Alignment.bottomCenter,
+                  colors: [Color(0x1A000000), Color(0xE6000000)],
                 ),
-                _sectionTitle(context, 'Sezonun tamamı'),
-                SliverPadding(
-                  padding: const EdgeInsets.fromLTRB(Tokens.pad, 0, Tokens.pad, 120),
-                  sliver: SliverGrid(
-                    gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: 3,
-                      mainAxisSpacing: 18,
-                      crossAxisSpacing: 12,
-                      childAspectRatio: 0.52,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (_, i) => items == null
-                          ? const Shimmer()
-                          : PosterTile(item: rest[i], tag: 'grid-${rest[i].anime.key}'),
-                      childCount: items == null ? 9 : rest.length,
-                    ),
-                  ),
-                ),
-              ],
+              ),
             ),
-          );
-        },
+            Positioned(
+              left: 12,
+              right: 12,
+              bottom: 12,
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Text(c.anime.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+                const SizedBox(height: 2),
+                Text(
+                  '${c.season > 1 ? '${c.season}. sezon · ' : ''}${epLabel(c.episode)}. bölüm${left.inMinutes > 0 ? ' · ${left.inMinutes} dk kaldı' : ''}',
+                  style: Theme.of(context).textTheme.bodySmall?.copyWith(color: Tokens.sub),
+                ),
+                const SizedBox(height: 8),
+                Bar(value: frac, height: 3.5),
+              ]),
+            ),
+            const Positioned(
+              top: 10,
+              right: 10,
+              child: Glass(radius: 100, padding: EdgeInsets.all(7), child: Icon(Icons.play_arrow_rounded, size: 20, color: Tokens.ink)),
+            ),
+          ]),
+        ),
       ),
     );
   }
-
-  Widget _sectionTitle(BuildContext context, String text) => SliverToBoxAdapter(
-        child: Padding(
-          padding: const EdgeInsets.fromLTRB(Tokens.pad, 28, Tokens.pad, 12),
-          child: Text(text, style: Theme.of(context).textTheme.titleLarge),
-        ),
-      );
 }
 
 class _HeroCard extends StatelessWidget {
@@ -144,57 +272,56 @@ class _HeroCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scale = 1 - (offset.abs() * 0.06).clamp(0.0, 0.06);
+    final o = offset.clamp(-1.0, 1.0);
     final tag = 'hero-${item.anime.key}';
-    return Transform.scale(
-      scale: scale,
+    return Transform(
+      alignment: Alignment.center,
+      // a little 3D turn and shrink as the card leaves the centre
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.0012)
+        ..rotateY(-o * 0.28)
+        ..multiply(Matrix4.diagonal3Values(1 - o.abs() * 0.07, 1 - o.abs() * 0.07, 1)),
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: 6),
         child: Pressable(
-          scale: 0.98,
+          scale: 0.97,
           onTap: () => openDetail(context, item, tag),
           child: ClipRRect(
             borderRadius: BorderRadius.circular(Tokens.radius + 4),
             child: Stack(fit: StackFit.expand, children: [
               // parallax: the banner drifts slower than the card
               Transform.translate(
-                offset: Offset(offset * 60, 0),
-                child: Transform.scale(scale: 1.15, child: Poster(item.banner, radius: 0)),
+                offset: Offset(o * 70, 0),
+                child: Transform.scale(scale: 1.2, child: Poster(item.banner, radius: 0)),
               ),
               const DecoratedBox(
                 decoration: BoxDecoration(
                   gradient: LinearGradient(
                     begin: Alignment.topCenter,
                     end: Alignment.bottomCenter,
-                    colors: [Color(0x00000000), Color(0xCC000000)],
-                    stops: [0.35, 1],
+                    colors: [Color(0x00000000), Color(0xD0000000)],
+                    stops: [0.3, 1],
                   ),
                 ),
               ),
               Positioned(
-                left: 14,
-                right: 14,
-                bottom: 14,
+                left: 12,
+                right: 12,
+                bottom: 12,
                 child: Glass(
-                  radius: 18,
+                  radius: 20,
                   padding: const EdgeInsets.all(10),
                   child: Row(children: [
-                    Hero(
-                      tag: tag,
-                      child: SizedBox(width: 44, height: 62, child: Poster(item.anime.poster, radius: 10)),
-                    ),
+                    Hero(tag: tag, child: SizedBox(width: 46, height: 64, child: Poster(item.anime.poster, radius: 10))),
                     const SizedBox(width: 12),
                     Expanded(
                       child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
-                        Text(item.anime.title,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context).textTheme.titleMedium),
+                        Text(item.anime.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                         const SizedBox(height: 2),
-                        Text(_meta(item), maxLines: 1, style: Theme.of(context).textTheme.bodySmall),
+                        Text(_meta(item), maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.bodySmall),
                       ]),
                     ),
-                    const Icon(Icons.play_circle_fill_rounded, size: 34, color: Tokens.ink),
+                    const Icon(Icons.play_circle_fill_rounded, size: 36, color: Tokens.ink),
                   ]),
                 ),
               ),
@@ -216,9 +343,11 @@ String _meta(CatalogItem c) {
 }
 
 class PosterTile extends StatelessWidget {
-  const PosterTile({super.key, required this.item, required this.tag});
+  const PosterTile({super.key, required this.item, required this.tag, this.rank = 0, this.badge});
   final CatalogItem item;
   final String tag;
+  final int rank;
+  final Widget? badge;
 
   @override
   Widget build(BuildContext context) {
@@ -227,7 +356,16 @@ class PosterTile extends StatelessWidget {
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Expanded(
           child: Stack(fit: StackFit.expand, children: [
-            Hero(tag: tag, child: Poster(item.anime.poster)),
+            Hero(
+              tag: tag,
+              child: DecoratedBox(
+                decoration: BoxDecoration(
+                  borderRadius: BorderRadius.circular(Tokens.radiusSm),
+                  boxShadow: const [BoxShadow(color: Color(0x66000000), blurRadius: 16, offset: Offset(0, 8))],
+                ),
+                child: Poster(item.anime.poster),
+              ),
+            ),
             if (item.score > 0)
               Positioned(
                 top: 6,
@@ -239,6 +377,20 @@ class PosterTile extends StatelessWidget {
                       style: const TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: Tokens.ink)),
                 ),
               ),
+            if (rank > 0)
+              Positioned(
+                left: 6,
+                bottom: 2,
+                child: Text('$rank',
+                    style: const TextStyle(
+                      fontSize: 34,
+                      fontWeight: FontWeight.w900,
+                      height: 1,
+                      color: Tokens.ink,
+                      shadows: [Shadow(color: Color(0xCC000000), blurRadius: 12)],
+                    )),
+              ),
+            if (badge != null) Positioned(left: 6, top: 6, child: badge!),
           ]),
         ),
         const SizedBox(height: 8),
