@@ -25,6 +25,9 @@ class Tokens {
   static const ease = Curves.easeOutCubic;
 }
 
+/// Upper case by Turkish rules: i → İ, ı → I ("İyi geceler" → "İYİ GECELER").
+String upperTr(String s) => s.replaceAll('i', 'İ').replaceAll('ı', 'I').toUpperCase();
+
 Color parseHex(String hex, [Color fallback = Tokens.accent]) {
   final h = hex.replaceFirst('#', '');
   if (h.length != 6) return fallback;
@@ -626,7 +629,7 @@ class _LargeTitlePageState extends State<LargeTitlePage> {
               builder: (_, t, child) => Opacity(opacity: 1 - t * 0.9, child: child),
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 if (widget.kicker != null)
-                  Text(widget.kicker!.toUpperCase(), style: tt.bodySmall?.copyWith(letterSpacing: 1.4, fontWeight: FontWeight.w600)),
+                  Text(upperTr(widget.kicker!), style: tt.bodySmall?.copyWith(letterSpacing: 1.4, fontWeight: FontWeight.w600)),
                 Row(children: [
                   Expanded(child: Text(widget.title, style: tt.displaySmall)),
                   if (widget.trailing != null) widget.trailing!,

@@ -108,9 +108,9 @@ class _LiquidTabBarState extends State<LiquidTabBar> with TickerProviderStateMix
             final x = _x.value;
             final p = _press.value.clamp(-0.2, 1.3).toDouble(); // overshoots a little: jelly
             final speed = (_x.velocity.abs() / 9).clamp(0.0, 0.4).toDouble();
-            // orb (52×52) → lens (1.5 items wide, taller than the bar)
-            final w = lerpDouble(54, _itemW * 1.5, p)! * (1 + speed);
-            final h = lerpDouble(54, _h + 22, p)! * (1 - speed * 0.25);
+            // orb (54×54) → lens: a wide capsule, two items across, spilling over the bar
+            final w = lerpDouble(54, _itemW * 2.05, p)! * (1 + speed);
+            final h = lerpDouble(54, _h + 30, p)! * (1 - speed * 0.25);
             final cx = _inset + (x + 0.5) * _itemW;
             final left = cx - w / 2;
             final top = (_h - h) / 2;

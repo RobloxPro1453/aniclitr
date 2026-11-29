@@ -2,6 +2,21 @@
 
 Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Uygulama içindeki "Yenilikler" kartı aynı bilgiyi özet olarak gösterir. 0.11.0 öncesindeki sürümler GitHub üzerinden yayımlanmamıştır.
 
+## [Yayımlanmadı]
+
+### Eklenenler
+- **Android: yeni alt çubuk ve detay sekmeleri:** 5 simgeli cam alt çubuk; anime sayfasında Bölümler / Detaylar (karakterler, seslendirenler, fragman) / İlgili sekmeleri; segmentli kitaplık, Ayarlar sekmesi, altyazı zamanlaması.
+- **Android: karttan büyüyen sayfa geçişi:** anime sayfası dokunduğun karttan büyüyerek açılır, geri dönünce ona küçülür.
+- **Android: ana sayfada zil ve "Tümü":** zil, kitaplığındaki serilerin yolda olan bölümlerini ve ne zaman çıkacağını gösterir; "Şu an popüler" ve "Sezonun tamamı" başlıklarındaki "Tümü" düğmesi listenin tamamını ızgara olarak açar.
+- **Android: kitaplıkta arama:** sağ üstteki büyüteçle kitaplığı ada göre süz.
+- **Android: anime sayfasında cam başlık çubuğu:** aşağı kaydırınca üstte buzlu bir çubuk belirir, anime adı içine yükselir.
+
+### Değişenler
+- **Android: sekme çubuğu merceği:** basılıyken iki simge genişliğinde, çubuğu altından ve üstünden taşan şeffaf kapsüle dönüşür.
+
+### Düzeltilenler
+- **Android: Türkçe büyük harf:** başlık üstündeki küçük yazılar "İYI GECELER" yerine "İYİ GECELER" gibi Türkçe kurala göre büyütülüyor.
+
 ## [2.1.1]
 
 ### Eklenenler

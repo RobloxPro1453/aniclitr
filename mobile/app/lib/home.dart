@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 
 import 'core.dart';
 import 'detail.dart';
@@ -56,6 +57,7 @@ class _HomePageState extends State<HomePage> {
           kicker: _greeting(),
           glow: _glow,
           onRefresh: _refresh,
+          trailing: _Bell(items: items ?? const []),
           slivers: [
             const SliverToBoxAdapter(child: UpdateBanner()),
             const SliverToBoxAdapter(child: _ContinueRow()),
@@ -102,7 +104,8 @@ class _HomePageState extends State<HomePage> {
                     ),
                   ),
                 ),
-              sectionTitle(context, 'Şu an popüler'),
+              sectionTitle(context, 'Şu an popüler',
+                  trailing: items == null ? null : _SeeAll(title: 'Şu an popüler', items: row, ranked: true)),
               SliverToBoxAdapter(
                 child: SizedBox(
                   height: 240,
@@ -121,7 +124,8 @@ class _HomePageState extends State<HomePage> {
                   ),
                 ),
               ),
-              sectionTitle(context, 'Sezonun tamamı'),
+              sectionTitle(context, 'Sezonun tamamı',
+                  trailing: items == null ? null : _SeeAll(title: 'Sezonun tamamı', items: rest)),
               SliverPadding(
                 padding: const EdgeInsets.symmetric(horizontal: Tokens.pad),
                 sliver: SliverGrid(
@@ -407,6 +411,194 @@ class PosterTile extends StatelessWidget {
             maxLines: 2,
             overflow: TextOverflow.ellipsis,
             style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.ink, height: 1.2)),
+      ]),
+    );
+  }
+}
+
+/// When the next episode lands, in plain words ("2 gün sonra", "5 sa sonra").
+String airsIn(int unix) {
+  if (unix <= 0) return '';
+  final d = DateTime.fromMillisecondsSinceEpoch(unix * 1000).difference(DateTime.now());
+  if (d.isNegative) return 'yayında';
+  if (d.inDays >= 1) return '${d.inDays} gün sonra';
+  if (d.inHours >= 1) return '${d.inHours} sa sonra';
+  return '${d.inMinutes.clamp(1, 59)} dk sonra';
+}
+
+/// The bell on the home title: shows the followed shows (in your library)
+/// whose next episode is on the way. A dot marks that there is something.
+class _Bell extends StatelessWidget {
+  const _Bell({required this.items});
+  final List<CatalogItem> items;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: Library.instance,
+      builder: (context, _) {
+        final lib = Library.instance.info.items;
+        final mals = {for (final i in lib) if (i.anime.malId > 0) i.anime.malId};
+        final titles = {for (final i in lib) i.title.toLowerCase()};
+        bool followed(Anime a) =>
+            Library.instance.item(a.key) != null || (a.malId > 0 && mals.contains(a.malId)) || titles.contains(a.title.toLowerCase());
+        final mine = items.where((c) => c.nextEp > 0 && followed(c.anime)).toList()
+          ..sort((a, b) => a.nextAt.compareTo(b.nextAt));
+        return Stack(clipBehavior: Clip.none, children: [
+          GlassIcon(Icons.notifications_none_rounded, size: 22, onTap: () => _open(context, mine)),
+          if (mine.isNotEmpty)
+            Positioned(
+              right: 2,
+              top: 2,
+              child: Container(
+                width: 10,
+                height: 10,
+                decoration: BoxDecoration(
+                  shape: BoxShape.circle,
+                  color: Tokens.accent2,
+                  border: Border.all(color: Tokens.bg, width: 1.5),
+                  boxShadow: [BoxShadow(color: Tokens.accent2.withValues(alpha: 0.7), blurRadius: 8)],
+                ),
+              ),
+            ),
+        ]);
+      },
+    );
+  }
+
+  void _open(BuildContext context, List<CatalogItem> mine) {
+    HapticFeedback.selectionClick();
+    showGlassSheet(
+      context,
+      (ctx) => Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 14, 22, 4),
+          child: Text('Yolda olan bölümler', style: Theme.of(ctx).textTheme.titleMedium),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(22, 0, 22, 10),
+          child: Text('Kitaplığındaki ve bu sezon yayında olan seriler.', style: Theme.of(ctx).textTheme.bodySmall),
+        ),
+        if (mine.isEmpty)
+          const Notice('Takip ettiğin serilerde yakında yeni bölüm yok.', icon: Icons.notifications_off_outlined)
+        else
+          Flexible(
+            child: ListView.separated(
+              shrinkWrap: true,
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 18),
+              itemCount: mine.length,
+              separatorBuilder: (_, __) => const SizedBox(height: 8),
+              itemBuilder: (_, i) {
+                final c = mine[i];
+                return Pressable(
+                  scale: 0.97,
+                  onTap: () {
+                    Navigator.pop(ctx);
+                    openDetail(context, c, 'bell-${c.anime.key}');
+                  },
+                  child: Glass(
+                    radius: 18,
+                    padding: const EdgeInsets.all(8),
+                    child: Row(children: [
+                      Hero(
+                        tag: 'bell-${c.anime.key}',
+                        flightShuttleBuilder: posterShuttle,
+                        child: SizedBox(width: 44, height: 62, child: Poster(c.anime.poster, radius: 10)),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                          Text(c.anime.title,
+                              maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(ctx).textTheme.titleSmall),
+                          const SizedBox(height: 2),
+                          Text('${c.nextEp}. bölüm', style: Theme.of(ctx).textTheme.bodySmall),
+                        ]),
+                      ),
+                      Pill(airsIn(c.nextAt), icon: Icons.schedule_rounded, color: Tokens.accent2),
+                    ]),
+                  ),
+                );
+              },
+            ),
+          ),
+      ]),
+    );
+  }
+}
+
+/// "Tümü ›" beside a section title: opens the whole list as a grid.
+class _SeeAll extends StatelessWidget {
+  const _SeeAll({required this.title, required this.items, this.ranked = false});
+  final String title;
+  final List<CatalogItem> items;
+  final bool ranked;
+
+  @override
+  Widget build(BuildContext context) {
+    return Pressable(
+      scale: 0.9,
+      onTap: () {
+        HapticFeedback.selectionClick();
+        Navigator.of(context).push(ElasticRoute(
+          origin: rectOf(context),
+          builder: (_) => GridPage(title: title, items: items, ranked: ranked),
+        ));
+      },
+      child: const Glass(
+        radius: 100,
+        padding: EdgeInsets.fromLTRB(12, 6, 8, 6),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Text('Tümü', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Tokens.ink)),
+          SizedBox(width: 2),
+          Icon(Icons.chevron_right_rounded, size: 18, color: Tokens.ink),
+        ]),
+      ),
+    );
+  }
+}
+
+/// A full-screen poster grid for one home section.
+class GridPage extends StatelessWidget {
+  const GridPage({super.key, required this.title, required this.items, this.ranked = false});
+  final String title;
+  final List<CatalogItem> items;
+  final bool ranked;
+
+  @override
+  Widget build(BuildContext context) {
+    final cols = (MediaQuery.sizeOf(context).width / 150).floor().clamp(3, 6).toInt();
+    return Scaffold(
+      backgroundColor: Tokens.bg,
+      body: Stack(children: [
+        LargeTitlePage(
+          title: title,
+          kicker: '${items.length} anime',
+          slivers: [
+            SliverPadding(
+              padding: const EdgeInsets.fromLTRB(Tokens.pad, 8, Tokens.pad, 0),
+              sliver: SliverGrid(
+                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: cols,
+                  mainAxisSpacing: 18,
+                  crossAxisSpacing: 12,
+                  childAspectRatio: 0.52,
+                ),
+                delegate: SliverChildBuilderDelegate(
+                  (_, i) => Appear(
+                    index: i % 12,
+                    child: PosterTile(item: items[i], tag: 'all-${items[i].anime.key}', rank: ranked ? i + 1 : 0),
+                  ),
+                  childCount: items.length,
+                ),
+              ),
+            ),
+          ],
+        ),
+        Positioned(
+          top: MediaQuery.paddingOf(context).top + 8,
+          right: 14,
+          child: GlassIcon(Icons.close_rounded, onTap: () => Navigator.of(context).maybePop()),
+        ),
       ]),
     );
   }

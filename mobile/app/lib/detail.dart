@@ -579,10 +579,18 @@ class _DetailPageState extends State<DetailPage> {
             ),
           ),
         ),
+        // a frosted title bar slides in once the header has scrolled away
         Positioned(
-          top: top + 8,
-          left: 14,
-          child: GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop()),
+          top: 0,
+          left: 0,
+          right: 0,
+          child: ValueListenableBuilder<double>(
+            valueListenable: _off,
+            builder: (_, off, __) {
+              final t = ((off - 40) / 80).clamp(0.0, 1.0).toDouble();
+              return _TopBar(t: t, top: top, title: a.title, color: parseHex(item.color));
+            },
+          ),
         ),
         if (_selecting) _selectionBar(bottom),
         if (_preparing != null) _preparingOverlay(tt),
@@ -1378,6 +1386,62 @@ class _CharacterCard extends StatelessWidget {
         if (c.va.isNotEmpty)
           Text(c.va, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(color: Tokens.faint, fontSize: 12)),
       ]),
+    );
+  }
+}
+
+/// The detail page's top bar. At rest only the round back button floats over
+/// the banner; scrolled past the header (t → 1) it grows into a frosted strip
+/// tinted with the show's colour, and the title rises into it.
+class _TopBar extends StatelessWidget {
+  const _TopBar({required this.t, required this.top, required this.title, required this.color});
+  final double t;
+  final double top;
+  final String title;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final back = GlassIcon(Icons.arrow_back_ios_new_rounded, size: 18, onTap: () => Navigator.of(context).maybePop());
+    final row = Padding(
+      padding: EdgeInsets.fromLTRB(14, top + 8, 14, 8),
+      child: Row(children: [
+        back,
+        const SizedBox(width: 12),
+        Expanded(
+          child: Opacity(
+            opacity: t,
+            child: Transform.translate(
+              offset: Offset(0, 10 * (1 - t)),
+              child: Text(title,
+                  maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
+            ),
+          ),
+        ),
+        const SizedBox(width: 52),
+      ]),
+    );
+    if (t == 0) return row;
+    return RepaintBoundary(
+      child: ClipRect(
+        child: BackdropFilter(
+          filter: ImageFilter.blur(sigmaX: 26 * t, sigmaY: 26 * t),
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              gradient: LinearGradient(
+                begin: Alignment.topCenter,
+                end: Alignment.bottomCenter,
+                colors: [
+                  Color.lerp(Tokens.bg, color, 0.18)!.withValues(alpha: 0.78 * t),
+                  Tokens.bg.withValues(alpha: 0.55 * t),
+                ],
+              ),
+              border: Border(bottom: BorderSide(color: Colors.white.withValues(alpha: 0.12 * t), width: 0.5)),
+            ),
+            child: row,
+          ),
+        ),
+      ),
     );
   }
 }

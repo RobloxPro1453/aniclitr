@@ -17,6 +17,30 @@ class LibraryPage extends StatefulWidget {
 
 class _LibraryPageState extends State<LibraryPage> {
   int _seg = 0;
+  bool _searching = false;
+  String _q = '';
+  final _field = TextEditingController();
+  final _focus = FocusNode();
+
+  @override
+  void dispose() {
+    _field.dispose();
+    _focus.dispose();
+    super.dispose();
+  }
+
+  void _toggleSearch() {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _searching = !_searching;
+      if (!_searching) {
+        _q = '';
+        _field.clear();
+        _focus.unfocus();
+      }
+    });
+    if (_searching) Future.delayed(const Duration(milliseconds: 60), _focus.requestFocus);
+  }
 
   static const _segs = [
     ('izliyor', 'İzliyorum'),
@@ -33,7 +57,9 @@ class _LibraryPageState extends State<LibraryPage> {
       builder: (context, _) {
         final info = Library.instance.info;
         final f = _segs[_seg].$1;
+        final q = _q.trim().toLowerCase();
         final items = info.items.where((i) {
+          if (q.isNotEmpty && !i.title.toLowerCase().contains(q)) return false;
           if (f.isEmpty) return true;
           if (f == 'fav') return i.fav;
           return i.status == f;
@@ -46,16 +72,55 @@ class _LibraryPageState extends State<LibraryPage> {
               : 'Senin köşen',
           glow: Tokens.accent2,
           onRefresh: Library.instance.refresh,
-          below: _Segments(
-            labels: [for (final s in _segs) s.$2],
-            index: _seg,
-            onChanged: (i) => setState(() => _seg = i),
-          ),
+          trailing: GlassIcon(_searching ? Icons.close_rounded : Icons.search_rounded, onTap: _toggleSearch),
+          below: Column(children: [
+            AnimatedSize(
+              duration: const Duration(milliseconds: 380),
+              curve: Tokens.ease,
+              child: !_searching
+                  ? const SizedBox(width: double.infinity)
+                  : Padding(
+                      padding: const EdgeInsets.only(bottom: 12),
+                      child: Glass(
+                        radius: 100,
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        child: Row(children: [
+                          const Icon(Icons.search_rounded, color: Tokens.sub, size: 20),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: TextField(
+                              controller: _field,
+                              focusNode: _focus,
+                              onChanged: (v) => setState(() => _q = v),
+                              textInputAction: TextInputAction.search,
+                              style: const TextStyle(color: Tokens.ink, fontSize: 15),
+                              cursorColor: Tokens.accent2,
+                              decoration: const InputDecoration(
+                                hintText: 'Kitaplıkta ara',
+                                hintStyle: TextStyle(color: Tokens.faint),
+                                border: InputBorder.none,
+                                isDense: true,
+                                contentPadding: EdgeInsets.symmetric(vertical: 13),
+                              ),
+                            ),
+                          ),
+                        ]),
+                      ),
+                    ),
+            ),
+            _Segments(
+              labels: [for (final s in _segs) s.$2],
+              index: _seg,
+              onChanged: (i) => setState(() => _seg = i),
+            ),
+          ]),
           slivers: [
             if (items.isEmpty)
               SliverToBoxAdapter(
                 child: Notice(
-                  info.items.isEmpty
+                  q.isNotEmpty
+                      ? '"${_q.trim()}" kitaplığında yok.'
+                      : info.items.isEmpty
                       ? 'Listen boş.\nBir animenin sayfasındaki yer imi düğmesiyle ekle; izledikçe kendiliğinden güncellenir.'
                       : 'Bu bölümde anime yok.',
                   icon: Icons.collections_bookmark_outlined,
