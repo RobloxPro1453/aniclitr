@@ -2,7 +2,7 @@
 
 Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Uygulama içindeki "Yenilikler" kartı aynı bilgiyi özet olarak gösterir. 0.11.0 öncesindeki sürümler GitHub üzerinden yayımlanmamıştır.
 
-## [Yayımlanmadı]
+## [2.1.0]
 
 ### Eklenenler
 - **Android uygulaması (ilk dilim, `mobile/`, `internal/mobileapi`):** Aynı Go çekirdeğini kullanan, cam görünümlü Flutter arayüzü: bu sezonun kataloğu, AniList araması, bütün kaynaklarda eşleştirme, sezon/bölüm listesi ve libmpv tabanlı oynatıcı (Türkçe altyazılı kaynak önce, sonraki bölüm düğmesi). APK GitHub Actions'ta derlenir.

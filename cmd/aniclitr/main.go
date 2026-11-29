@@ -39,7 +39,7 @@ import (
 
 // version is bumped on release; CI release builds also stamp it
 // from the git tag (-ldflags "-X main.version=…").
-var version = "2.0.1"
+var version = "2.1.0"
 
 func main() {
 	var initialURL string

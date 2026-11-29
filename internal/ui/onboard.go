@@ -15,6 +15,9 @@ var Version = "dev"
 
 // whatsNew: shown once after updating to that version. Keep it short.
 var whatsNew = map[string][]string{
+	"2.1.0": {
+		"aniclitr artık Android'de: GitHub sürüm sayfasından aniclitr-android-arm64.apk indir; arama, indirme, internetsiz izleme ve kitaplık telefonda",
+	},
 	"2.0.1": { // 2.0.0 was never released (CI failed); its notes ship with 2.0.1
 		"AniList genel anime kataloğu: tüm animeler kaynaktan bağımsız aranır; bir seri açıldığında tüm etkin kaynaklar paralel taranır ve s menüsünden anlık değiştirilebilir",
 		"Gömülü torrent akışı iyileştirmesi, 17 yeni çözücü paketi ve %APPDATA%\\aniclitr\\plugins altında anlık güncellenebilir çözücü kuralları",
