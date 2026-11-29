@@ -1,3 +1,5 @@
+//go:build !notorrent
+
 package download
 
 import (
