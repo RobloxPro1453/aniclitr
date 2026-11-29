@@ -313,9 +313,11 @@ func clock(sec float64) string {
 }
 
 // calendarDayDiff returns the whole-day calendar difference between t and now
-// in the local timezone, immune to DST transitions and sub-day truncation.
+// in now's timezone (the app passes time.Now(), which is local), immune to DST
+// transitions and sub-day truncation, and independent of the machine's zone.
 func calendarDayDiff(t, now time.Time) int {
-	tl, nl := t.Local(), now.Local()
+	nl := now
+	tl := t.In(nl.Location())
 	d1 := time.Date(tl.Year(), tl.Month(), tl.Day(), 12, 0, 0, 0, time.UTC)
 	d0 := time.Date(nl.Year(), nl.Month(), nl.Day(), 12, 0, 0, 0, time.UTC)
 	return int(d1.Sub(d0) / (24 * time.Hour))

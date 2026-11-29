@@ -187,7 +187,11 @@ func TestNovaBandPlain(t *testing.T) {
 	}
 	a.lib.Set(source.Anime{Source: "animecix", ID: "1", Title: "Holo", MalID: 777}, func(x *store.Item) { x.Status = store.Watching })
 	up := ansi.Strip(strings.Join(novaUpcoming(a, 60, 8), "\n"))
-	if !strings.Contains(up, "bugün") || !strings.Contains(up, "Holo no Graffiti · 33. bölüm") || strings.Contains(up, "Geçmiş Yayın") {
+	day := "bugün"
+	if calendarDayDiff(now.Add(2*time.Hour), now) == 1 {
+		day = "yarın" // the test ran after 22:00
+	}
+	if !strings.Contains(up, day) ||!strings.Contains(up, "Holo no Graffiti · 33. bölüm") || strings.Contains(up, "Geçmiş Yayın") {
 		t.Fatalf("upcoming:\n%s", up)
 	}
 	st := ansi.Strip(strings.Join(novaStats(a, 40), "\n"))
