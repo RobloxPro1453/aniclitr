@@ -43,7 +43,7 @@ jobs:
           if ! gomobile bind -target=android/arm64 -androidapi 21 -tags "nosqlite purego_utp" -ldflags "-s -w" \
             -o mobile/app/android/app/libs/aniclitrcore.aar ./mobile/core > bind.txt 2>&1; then
             cat bind.txt
-            grep -iE 'error|cannot|undefined|fatal' bind.txt | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+            tail -n 30 bind.txt | while IFS= read -r l; do echo "::error::${l:0:400}"; done || true
             exit 1
           fi
           ls -la mobile/app/android/app/libs
