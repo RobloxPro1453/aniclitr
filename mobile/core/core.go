@@ -25,15 +25,15 @@ var (
 )
 
 // Start runs the engine with its data under dataDir (the app's private
-// files folder) and returns {"port":N,"token":"…"} as JSON. Calling it again
-// returns the same server.
-func Start(dataDir string) (string, error) {
+// files folder), saving downloads in dlDir, and returns
+// {"port":N,"token":"…"} as JSON. Calling it again returns the same server.
+func Start(dataDir, dlDir string) (string, error) {
 	once.Do(func() {
 		if dataDir != "" {
 			_ = os.Setenv("ANICLITR_HOME", dataDir)
 		}
 		_, _ = plugin.LoadAll()
-		s := mobileapi.New()
+		s := mobileapi.New(dlDir)
 		port, err := s.Listen()
 		if err != nil {
 			failed = err

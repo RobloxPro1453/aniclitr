@@ -12,13 +12,13 @@ import (
 	"errors"
 	"net"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"sync"
 	"time"
 
 	"aniclitr/internal/anilist"
+	"aniclitr/internal/download"
 	"aniclitr/internal/match"
 	"aniclitr/internal/source"
 )
@@ -53,10 +53,18 @@ type Server struct {
 	Providers func() []source.Provider
 	Catalog   func(ctx context.Context, q string) ([]anilist.Media, error)
 	Trending  func(ctx context.Context) ([]anilist.Media, error)
+	st        *state // library, history, downloads, settings (nil in tests)
 }
 
-// New returns a server wired to the real providers and AniList.
-func New() *Server {
+// New returns a server wired to the real providers, AniList and the stores
+// under config.Dir(); downloads are saved in dlDir.
+func New(dlDir string) *Server {
+	s := newBare()
+	s.st = OpenState(dlDir)
+	return s
+}
+
+func newBare() *Server {
 	b := make([]byte, 16)
 	_, _ = rand.Read(b)
 	return &Server{
@@ -101,6 +109,9 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/open", s.open)
 	mux.HandleFunc("POST /api/episodes", s.episodes)
 	mux.HandleFunc("POST /api/play", s.play)
+	if s.st != nil {
+		s.routesState(mux)
+	}
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		if s.Token != "" && r.Header.Get("X-Token") != s.Token {
 			http.Error(w, "yetkisiz", http.StatusUnauthorized)
@@ -352,26 +363,8 @@ func (s *Server) play(w http.ResponseWriter, r *http.Request) {
 	reply(w, pl, err)
 }
 
-// OrderVariants puts Turkish subtitled first, then other subtitled, then
-// dubs; HLS before embeds inside each group.
-func OrderVariants(vs []source.Variant) []source.Variant {
-	rank := func(v source.Variant) int {
-		r := 0
-		if v.Lang != "tr" {
-			r += 4
-		}
-		if v.Dub {
-			r += 2
-		}
-		if v.Kind != "hls" {
-			r++
-		}
-		return r
-	}
-	out := append([]source.Variant(nil), vs...)
-	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
-	return out
-}
+// OrderVariants puts Turkish subtitled first (shared with downloads).
+func OrderVariants(vs []source.Variant) []source.Variant { return download.PhoneOrder(vs) }
 
 // Pick resolves variants in order and returns the first directly playable one.
 func Pick(ctx context.Context, p source.Provider, vs []source.Variant) (*Play, error) {
