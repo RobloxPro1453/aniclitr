@@ -6,6 +6,9 @@ Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları 
 
 ### Eklenenler
 - **Android uygulaması (ilk dilim, `mobile/`, `internal/mobileapi`):** Aynı Go çekirdeğini kullanan, cam görünümlü Flutter arayüzü: bu sezonun kataloğu, AniList araması, bütün kaynaklarda eşleştirme, sezon/bölüm listesi ve libmpv tabanlı oynatıcı (Türkçe altyazılı kaynak önce, sonraki bölüm düğmesi). APK GitHub Actions'ta derlenir.
+- **Android: indirme (`internal/download/hls.go`, `downloads.dart`):** yt-dlp gerektirmeyen yerleşik HLS indirici (en iyi uygun çözünürlük, 6 paralel parça, AES-128 çözme, yarıda kalınca kaldığı yerden), tek bölüm / sezonun tamamı / izlenmeyenler / seçerek indirme, bildirimde ilerleme ile arka planda sürme, depolama göstergesi, internetsiz oynatma ve kaydırarak silme.
+- **Android: oynatıcı (`player.dart`):** çift dokunuşla ±10 sn (dokundukça birikir), basılı tutunca 2× hız, yatay kaydırarak sarma, solda parlaklık / sağda ses, kilit, hız, görüntü oranı, altyazı ve ses parçası seçimi, altyazı boyutu, girişi atla, bölüm listesi, geri sayımlı otomatik sonraki bölüm ve kaldığın yerden devam.
+- **Android: kitaplık ve görünüm:** izlemeye devam et, durum/favori listesi, izleme istatistikleri, ayarlar; parmakla sürüklenebilen yaylı "sıvı cam" sekme çubuğu, iOS büyük başlıkları, kart geçişleri ve yuvarlak "A" uygulama simgesi.
 
 ## [2.0.1]
 

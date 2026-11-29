@@ -39,8 +39,13 @@ jobs:
           go get golang.org/x/mobile/bind@latest
           gomobile init
           mkdir -p mobile/app/android/app/libs
-          gomobile bind -target=android/arm64 -androidapi 21 -ldflags "-s -w" \
-            -o mobile/app/android/app/libs/aniclitrcore.aar ./mobile/core
+          # no cgo C/C++ torrent parts on the phone: pure-Go uTP, no sqlite
+          if ! gomobile bind -target=android/arm64 -androidapi 21 -tags "nosqlite purego_utp" -ldflags "-s -w" \
+            -o mobile/app/android/app/libs/aniclitrcore.aar ./mobile/core > bind.txt 2>&1; then
+            cat bind.txt
+            grep -iE 'error|cannot|undefined|fatal' bind.txt | head -30 | while IFS= read -r l; do echo "::error::$l"; done
+            exit 1
+          fi
           ls -la mobile/app/android/app/libs
 
       - name: Complete the Flutter project
