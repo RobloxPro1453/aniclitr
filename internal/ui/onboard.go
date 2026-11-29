@@ -15,7 +15,7 @@ var Version = "dev"
 
 // whatsNew: shown once after updating to that version. Keep it short.
 var whatsNew = map[string][]string{
-	"2.0.0": {
+	"2.0.1": { // 2.0.0 was never released (CI failed); its notes ship with 2.0.1
 		"AniList genel anime kataloğu: tüm animeler kaynaktan bağımsız aranır; bir seri açıldığında tüm etkin kaynaklar paralel taranır ve s menüsünden anlık değiştirilebilir",
 		"Gömülü torrent akışı iyileştirmesi, 17 yeni çözücü paketi ve %APPDATA%\\aniclitr\\plugins altında anlık güncellenebilir çözücü kuralları",
 		"Otomatik altyazı hizalama, oynatıcı içi Tipografi ve Ses Stüdyosu (Referans / Gece / Kulaklık), etkileşimli OP/ED atlama kartı ve akıllı yedek sunucu geçişi",

@@ -2,6 +2,13 @@
 
 Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları [Anlamsal Sürümleme](https://semver.org/lang/tr/) kurallarını izler. Uygulama içindeki "Yenilikler" kartı aynı bilgiyi özet olarak gösterir. 0.11.0 öncesindeki sürümler GitHub üzerinden yayımlanmamıştır.
 
+## [2.0.1]
+
+2.0.0 sürümü derleme testinde takıldığı için yayımlanamadı; tüm 2.0.0 yenilikleri bu sürümle gelir.
+
+### Düzeltilenler
+- **Takvim gün hesabı saat diliminden bağımsız (`internal/ui/layout.go`):** "bugün / yarın" etiketleri artık bilgisayarın saat dilimine göre kaymıyor; UTC'de çalışan derleme sunucusundaki test hatası giderildi.
+
 ## [2.0.0]
 
 ### Eklenenler
