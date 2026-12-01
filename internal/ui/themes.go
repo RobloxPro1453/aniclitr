@@ -113,8 +113,10 @@ func applyTheme(t Theme) {
 	cAccent, cAccent2, cSky = t.Accent, t.Accent2, t.Sky
 	cOK, cWarn, cErr = t.OK, t.Warn, t.Err
 	cInk = t.Bg
+	cFlash = "#FFFFFF"
 	if t.Light {
 		cInk = "#FFFFFF"
+		cFlash = mix(hex(t.Text), hex(t.Accent), .25).hex()
 	}
 	cShade = mix(hex(t.Surface), hex(t.Text), .12).hex()
 	brand = []string{cAccent, cAccent2, cSky}

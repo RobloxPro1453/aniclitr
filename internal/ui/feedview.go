@@ -125,9 +125,9 @@ func (f *feedScreen) view(a *App, w, ht int) string {
 			}
 			return left
 		case h.feedErr != nil && len(h.feed) == 0:
-			return emptyState("Akış alınamadı", h.feedErr.Error()+" — yeniden denemek için r.", lw, bodyH)
+			return errorState("Akış alınamadı", h.feedErr.Error(), "r", lw, bodyH)
 		case len(items) == 0:
-			return emptyState("Gösterilecek bölüm yok", "Takip ettiğiniz animelerin yeni bölümleri burada listelenir. Tümünü görmek için f tuşuna basın.", lw, bodyH)
+			return emptyStateAction("◆", "Gösterilecek bölüm yok", "Takip ettiğiniz animelerin yeni bölümleri burada listelenir.", "f", "tümünü göster", lw, bodyH)
 		}
 		f.cur = clamp(f.cur, 0, len(items)-1)
 		f.off = scroll(f.cur, f.off, bodyH, len(items))

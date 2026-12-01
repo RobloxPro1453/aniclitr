@@ -349,11 +349,11 @@ func (o *onboard) update(a *App, msg tea.Msg) tea.Cmd {
 	return a.tick()
 }
 
-// keyRows lays out "key  meaning" pairs in two aligned columns.
+// keyRows lays out "keycap  meaning" pairs in two aligned columns.
 func keyRows(rows [][2]string, kw int) []string {
 	var out []string
 	for _, r := range rows {
-		out = append(out, fit(" "+stText.Bold(true).Render(r[0]), kw)+stSub.Render(r[1]))
+		out = append(out, fit(" "+keycap(r[0]), max(kw, len(r[0])+4))+stSub.Render(r[1]))
 	}
 	return out
 }
@@ -492,9 +492,10 @@ func (o *onboard) view(a *App, w, h int) string {
 		}
 		dots = strings.Join(ds, " ")
 	}
-	box := panel(title, append(append([]string{""}, body...), ""), cw, len(body)+4, true, cAccent, dots)
+	boxH := min(max(8, h-4), len(body)+4)
+	box := panel(title, append(append([]string{""}, body...), ""), cw, boxH, true, cAccent, dots)
 	out := make([]string, 0, h)
-	top := max(1, (h-len(box))/2-2)
+	top := max(0, (h-len(box)-3)/2)
 	for i := 0; i < top; i++ {
 		out = append(out, "")
 	}
@@ -502,8 +503,8 @@ func (o *onboard) view(a *App, w, h int) string {
 	for _, l := range box {
 		out = append(out, center(l, w))
 	}
-	if !o.isUpdate {
+	if !o.isUpdate && len(out)+2 <= h {
 		out = append(out, "", center(stMuted.Render(fmt.Sprintf("%d / %d", o.step+1, len(onboardSteps))), w))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(block(out, w, h), "\n")
 }

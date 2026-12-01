@@ -6,6 +6,7 @@ import (
 	"sort"
 	"strings"
 	"time"
+	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
 
@@ -441,65 +442,136 @@ func settingGroup(label string) int {
 var settingGroups = []string{"genel", "görünüm", "oynatma"}
 
 func (s *settings) view(a *App, w, h int) string {
-	cw := min(80, w-4)
-	head := pageHeadCol("Ayarlar", "Görünüm, oynatma ve hesap tercihleri", "", cw, w, h)
-	// rows grouped under headings; remember where the cursor's row lands
-	var lines []string
-	selLine := 0
-	band := s.gl.row(a, s.cur)
-	for g, name := range settingGroups {
-		first := true
-		for i, it := range s.items {
-			if settingGroup(it.label) != g {
-				continue
-			}
-			if first {
-				if len(lines) > 0 {
-					lines = append(lines, "")
+	pad := kitPad
+	inner := max(48, w-pad*2)
+	head := pageHeadIn("Ayarlar", "Görünüm, oynatma ve hesap tercihleri", fmt.Sprintf("%d seçenek", len(s.items)), inner, h)
+	bodyH := max(6, h-len(head))
+
+	// Build grouped list lines for the left panel
+	listPane := func(pw, ph int) []string {
+		var lines []string
+		selLine := 0
+		band := s.gl.row(a, s.cur)
+		for g, name := range settingGroups {
+			first := true
+			for i, it := range s.items {
+				if settingGroup(it.label) != g {
+					continue
 				}
-				lines = append(lines, center(sectionTitle(name, cw, false), w))
-				first = false
-			}
-			sel := i == band
-			bg, bar, tc := "", sp("  ", cText), cText
-			if sel {
-				bg, bar, tc = cBand, sp("▌ ", cAccent), cAccent
-			}
-			var right []span
-			if it.on != nil {
-				if it.on(a) {
-					right = []span{sp("● açık ", cOK)}
-				} else {
-					right = []span{sp("○ kapalı ", cMuted)}
+				if first {
+					if len(lines) > 0 {
+						lines = append(lines, "")
+					}
+					lines = append(lines, "  "+label(name, false))
+					first = false
 				}
-			} else if it.run != nil && it.value != nil {
-				right = []span{sp(it.value(a)+" ", cText), sp("› ", cAccent)}
-			} else if it.value != nil {
-				right = []span{sp("‹ ", cFaint), sp(it.value(a), cText), sp(" › ", cFaint)}
+				sel := i == band
+				bg, bar, tc := "", sp("  ", cText), cText
+				if sel {
+					bg, bar, tc = cBand, sp("▌ ", cAccent), cAccent
+				}
+				var right []span
+				if it.on != nil {
+					if it.on(a) {
+						right = []span{sp("● açık ", cOK)}
+					} else {
+						right = []span{sp("○ kapalı ", cMuted)}
+					}
+				} else if it.run != nil && it.value != nil {
+					right = []span{sp(it.value(a)+" ", cText), sp("› ", cAccent)}
+				} else if it.value != nil {
+					right = []span{sp("‹ ", cFaint), sp(it.value(a), cText), sp(" › ", cFaint)}
+				}
+				if i == s.cur {
+					selLine = len(lines)
+				}
+				ln := row(max(20, pw-1), bg, []span{bar, span{t: it.label, c: tc, bold: sel}}, right)
+				if i == s.cur {
+					ln = anchor() + ln
+				}
+				lines = append(lines, ln)
 			}
-			if i == s.cur {
-				selLine = len(lines)
+		}
+		s.off = scroll(selLine, s.off, ph, len(lines))
+		vis := lines[s.off:min(len(lines), s.off+ph)]
+		return hjoin(0, block(vis, max(20, pw-1), ph), scrollbar(ph, s.off, len(lines)))
+	}
+
+	// Detail panel for the selected setting
+	detailPane := func(pw, ph int) []string {
+		if s.cur < 0 || s.cur >= len(s.items) {
+			return emptyState("Ayarlar", "Düzenlemek için soldan bir ayar seçin.", pw, ph)
+		}
+		it := s.items[s.cur]
+		grp := settingGroups[settingGroup(it.label)]
+		var out []string
+		out = append(out, pill(strings.ToUpperSpecial(unicode.TurkishCase, grp), cAccent2), "")
+		for i, l := range wrap(it.label, pw) {
+			if i == 0 {
+				out = append(out, gradient(l, brand, true))
+			} else {
+				out = append(out, stBold.Render(l))
 			}
-			lines = append(lines, center(row(cw, bg, []span{bar, span{t: it.label, c: tc, bold: sel}}, right), w))
+		}
+		out = append(out, "")
+		valText := "eylem"
+		valCol := cAccent
+		if it.on != nil {
+			if it.on(a) {
+				valText, valCol = "● açık", cOK
+			} else {
+				valText, valCol = "○ kapalı", cMuted
+			}
+		} else if it.value != nil {
+			valText = it.value(a)
+		}
+		out = append(out, kvRow("Durum", fg(valCol).Bold(true).Render(valText), 12, pw))
+		out = append(out, "", stFaint.Render(strings.Repeat("─", pw)), "")
+		for _, l := range wrap(it.desc, pw) {
+			out = append(out, stSub.Render(l))
+		}
+		out = append(out, "", stFaint.Render(strings.Repeat("─", pw)))
+		if it.run != nil {
+			out = append(out, keycap("enter")+" "+stText.Render("aç / çalıştır"))
+		} else {
+			out = append(out, keycap("←")+" "+keycap("→")+" "+stText.Render("değiştir")+"   "+keycap("enter")+" "+stMuted.Render("geç"))
+		}
+		if len(out) < ph-1 {
+			out = append(out, "", stMuted.Render("yapılandırma: %APPDATA%\\aniclitr\\config.json"))
+		}
+		return out
+	}
+
+	lw, rw := split(inner)
+	var body []string
+	if rw > 0 {
+		body = panes(
+			pane{title: "tercihler", focused: true, acc: cAccent, draw: listPane}, lw,
+			pane{title: "açıklama", focused: false, acc: cAccent2, draw: detailPane}, rw,
+			bodyH,
+		)
+	} else {
+		// Narrow terminal: list panel with a compact bottom description strip
+		var desc []string
+		if s.cur < len(s.items) {
+			for _, l := range wrap(s.items[s.cur].desc, inner) {
+				desc = append(desc, stSub.Render(l))
+			}
+		}
+		if len(desc) > 2 {
+			desc = desc[:2]
+		}
+		panelH := max(6, bodyH-len(desc)-1)
+		body = panel("tercihler", listPane(inner-4, panelH-2), inner, panelH, true, cAccent)
+		if len(desc) > 0 {
+			body = append(body, stFaint.Render(strings.Repeat("─", inner)))
+			body = append(body, desc...)
 		}
 	}
-	// the description of the selected setting lives in a fixed strip at
-	// the bottom, so the list never jumps while you move
-	var desc []string
-	if s.cur < len(s.items) {
-		for _, l := range wrap(s.items[s.cur].desc, cw-4) {
-			desc = append(desc, center(fit("  "+stSub.Render(l), cw), w))
-		}
+
+	out := append(head, body...)
+	for i := range out {
+		out[i] = strings.Repeat(" ", pad) + fit(out[i], inner)
 	}
-	if len(desc) > 3 {
-		desc = desc[:3]
-	}
-	foot := append([]string{center(stFaint.Render(strings.Repeat("─", cw)), w)}, desc...)
-	foot = append(foot, center(fit(stMuted.Render("yapılandırma: %APPDATA%\\aniclitr\\config.json"), cw), w))
-	listH := max(3, h-len(head)-len(foot))
-	s.off = scroll(selLine, s.off, listH, len(lines))
-	body := lines[s.off:min(len(lines), s.off+listH)]
-	out := append(head, block(body, w, listH)...)
-	out = append(out, foot...)
-	return strings.Join(out, "\n")
+	return strings.Join(block(out, w, h), "\n")
 }

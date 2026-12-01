@@ -23,6 +23,7 @@ var (
 	cBand    = "#1D1A27" // selected row band
 	cSurface = "#15131D"
 	cShade   = "#2A2638" // skeleton shimmer peak
+	cFlash   = "#FFFFFF" // highlight peak (theme-aware in applyTheme)
 	cAccent  = "#FF6AA2"
 	cAccent2 = "#B57BFF"
 	cSky     = "#6AB8FF"

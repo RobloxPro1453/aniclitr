@@ -284,14 +284,14 @@ func (d *dropdown) draw(a *App, lines []string) []string {
 		}
 		box = append(box, bs.Render("│")+row(inner, bg, []span{bar, sp(it.icon+" ", ic), span{t: it.label, c: tc, bold: sel || !it.dim && d.kind == "bell"}}, right)+bs.Render("│"))
 	}
-	foot := stText.Bold(true).Render("↑↓") + stMuted.Render(" seç  ") + stText.Bold(true).Render("enter") + stMuted.Render(" aç  ")
+	foot := keycap("↑↓") + " " + stMuted.Render("seç  ") + keycap("enter") + " " + stMuted.Render("aç  ")
 	if d.center {
-		foot += stText.Bold(true).Render("1-9") + stMuted.Render(" doğrudan  ")
+		foot += keycap("1-9") + " " + stMuted.Render("doğrudan  ")
 	}
 	if d.kind == "bell" {
-		foot += stText.Bold(true).Render("x") + stMuted.Render(" sil  ") + stText.Bold(true).Render("c") + stMuted.Render(" temizle  ")
+		foot += keycap("x") + " " + stMuted.Render("sil  ") + keycap("c") + " " + stMuted.Render("temizle  ")
 	}
-	foot += stText.Bold(true).Render("esc") + stMuted.Render(" kapat")
+	foot += keycap("esc") + " " + stMuted.Render("kapat")
 	box = append(box, bs.Render("│")+" "+fit(foot, inner-1)+bs.Render("│"))
 	box = append(box, bs.Render("╰"+strings.Repeat("─", w-2)+"╯"))
 	if d.center {
@@ -331,7 +331,7 @@ func (a *App) headerButtons() string {
 		if a.bellT.active() {
 			// a soft pulse when something new arrives
 			t := a.bellT.p()
-			c = mix(hex("#FFFFFF"), hex(cAccent), t).hex()
+			c = mix(hex(cFlash), hex(cAccent), t).hex()
 		}
 		bell = fg(c).Bold(true).Render(fmt.Sprintf("◆ %d", n))
 	}

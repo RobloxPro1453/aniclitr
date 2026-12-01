@@ -280,11 +280,20 @@ func (d *downloads) view(a *App, w, h int) string {
 			stats = append(stats, fg(cAccent).Render("↓ ")+stBold.Render(fmtSpeed(speed)))
 		}
 	}
-	sub := "Çevrimdışı izleme için indirilen bölümler"
-	if d.queue {
-		sub = "İndirme kuyruğu"
-	}
+	sub := "Çevrimdışı izleme ve indirme kuyruğu"
 	out := pageHeadIn("İndirilenler", sub, strings.Join(stats, stFaint.Render("  ·  ")), inner, h)
+	qjobs := a.dl.QueueJobs()
+	shows := offlineShelf(a)
+	activeTab := 0
+	if d.queue {
+		activeTab = 1
+	}
+	tabs := []tabSpec{
+		{label: ic("library") + " Çevrimdışı", meta: fmt.Sprintf("%d", len(shows)), acc: cAccent},
+		{label: ic("bolt") + " Kuyruk", meta: fmt.Sprintf("%d", len(qjobs)), acc: cSky},
+	}
+	tabLine := row2(tabBar(tabs, activeTab, max(20, inner-16)), keycap("v")+" "+stMuted.Render("görünüm"), inner)
+	out = append(out, tabLine)
 	if !d.toolsChecked {
 		d.hasAria, d.hasYt = download.Tools()
 		d.toolsChecked = true
@@ -312,11 +321,8 @@ func (d *downloads) view(a *App, w, h int) string {
 	bodyH := max(5, h-len(out)-extra)
 	var body []string
 	iw := inner - 4
-	qjobs := a.dl.QueueJobs()
 	if len(qjobs) == 0 {
-		body = append(body, "", center(stSub.Render("Kuyrukta bekleyen indirme yok."), iw), "",
-			center(stMuted.Render("Bölüm listesinde d: o bölümü indir  ·  D: toplu / aralıklı indir"), iw),
-			center(stMuted.Render("v: çevrimdışı kitaplığa geç"), iw))
+		body = emptyStateAction("↓", "Kuyrukta bekleyen indirme yok", "Bölüm listesinde d ile tek bölüm, D ile toplu/aralıklı indirme başlatabilirsiniz.", "v", "çevrimdışı kitaplık", iw, bodyH-2)
 	} else {
 		rowsVisible := max(1, (bodyH-2)/3)
 		d.cur = clamp(d.cur, 0, len(qjobs)-1)
@@ -327,10 +333,10 @@ func (d *downloads) view(a *App, w, h int) string {
 		}
 	}
 	if d.queue {
-		out = append(out, panel(ic("bolt")+" kuyruk", body, inner, bodyH, true, cAccent, fmt.Sprintf("%d iş · v: kitaplık", len(qjobs)))...)
+		out = append(out, panel(ic("bolt")+" kuyruk", body, inner, bodyH, true, cSky, fmt.Sprintf("%d iş", len(qjobs)))...)
 	} else {
 		title := ic("library") + " çevrimdışı kitaplık"
-		out = append(out, panel(title, d.libView(a, inner-4, bodyH-2), inner, bodyH, true, cAccent, fmt.Sprintf("%d anime · v: sıra", len(offlineShelf(a))))...)
+		out = append(out, panel(title, d.libView(a, inner-4, bodyH-2), inner, bodyH, true, cAccent, fmt.Sprintf("%d anime", len(shows)))...)
 	}
 	if storageLine != "" {
 		out = append(out, storageLine)
@@ -516,7 +522,7 @@ func sheen(_ string, w int, frac float64, frame int) string {
 		c := gradAt([]string{cAccent, cAccent2, cSky}, t)
 		if x < filled {
 			if d := x - (pos - 6); d >= 0 && d < 6 {
-				c = mix(c, hex("#FFFFFF"), .45*(1-float64(absInt(d-3))/3))
+				c = mix(c, hex(cFlash), .45*(1-float64(absInt(d-3))/3))
 			}
 			b.WriteString(fg(c.hex()).Render("█"))
 		} else {

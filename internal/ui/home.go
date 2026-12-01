@@ -394,7 +394,7 @@ func (h *home) hero(a *App, w, ht int) []string {
 	intro := a.intro
 	end := introDur(intro)
 	live := el - end // time since the intro finished
-	white := hex("#FFFFFF")
+	white := hex(cFlash)
 	shadow := mix(hex(cBg), hex(cAccent2), .4)
 	flow := 0.0
 	if motion {

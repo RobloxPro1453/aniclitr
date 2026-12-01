@@ -306,24 +306,30 @@ func (s *malScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *malScreen) view(a *App, w, h int) string {
-	cw := min(90, w-6)
+	cw := min(88, w-kitPad*2)
 	out := pageHeadCol("MyAnimeList", "Kitaplığın MyAnimeList ile iki yönlü eşitlenmesi", "", cw, w, h)
 	st := a.msync.Status()
 	if a.mal.Connected() {
-		line := stOK.Render("● bağlı") + stMuted.Render("  ·  ") + stBold.Render(a.mal.User())
-		if !st.LastSync.IsZero() {
-			line += stMuted.Render(fmt.Sprintf("  ·  son eşitleme %s (↓%d ↑%d)", agoLong(st.LastSync), st.Pulled, st.Pushed))
-		}
+		statusVal := fg(cOK).Bold(true).Render("● bağlı") + stMuted.Render("  ·  ") + stBold.Render(a.mal.User())
 		if st.Busy {
-			line += "  " + stAccent.Render(spinner(a.frame/2)+" eşitleniyor")
+			statusVal += "  " + stAccent.Render(spinner(a.frame/2)+" eşitleniyor")
 		}
-		out = append(out, center(line, w))
+		rows := []string{kvRow("Hesap", statusVal, 16, cw-4)}
+		if !st.LastSync.IsZero() {
+			rows = append(rows, kvRow("Son eşitleme", fmt.Sprintf("%s (↓%d ↑%d)", agoLong(st.LastSync), st.Pulled, st.Pushed), 16, cw-4))
+		}
 		if st.Err != "" {
-			out = append(out, "", center(stErr.Render(truncate(st.Err, cw)), w))
+			rows = append(rows, kvRow("Son hata", stErr.Render(truncate(st.Err, cw-22)), 16, cw-4))
 		}
-		out = append(out, "", center(stMuted.Render("Kitaplığın MAL listenin aynası: durum, puan, izlenen bölüm ve listeler (MAL'de etiket) iki yönlü eşitlenir."), w),
-			center(stMuted.Render("ctrl+s şimdi eşitle  ·  ctrl+x bağlantıyı kes"), w))
-		return strings.Join(out, "\n")
+		rows = append(rows, "",
+			stMuted.Render("Kitaplığın MAL listenin aynası: durum, puan, izlenen bölüm ve listeler iki yönlü eşitlenir."),
+			"",
+			keycap("ctrl+s")+" "+stSub.Render("şimdi eşitle")+"   "+keycap("ctrl+x")+" "+stMuted.Render("bağlantıyı kes"),
+		)
+		for _, l := range panel("hesap durumu", rows, cw, len(rows)+2, true, cOK) {
+			out = append(out, center(l, w))
+		}
+		return strings.Join(block(out, w, h), "\n")
 	}
 	steps := []string{
 		stBold.Render("1") + stSub.Render("  myanimelist.net/apiconfig → ") + stBold.Render("Create ID") + stMuted.Render("   (ctrl+y ile açın)"),
@@ -345,7 +351,7 @@ func (s *malScreen) view(a *App, w, h int) string {
 	case s.err != "":
 		out = append(out, "", center(stErr.Render("✗ "+truncate(s.err, cw)), w))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(block(out, w, h), "\n")
 }
 
 // openItem opens a library item: on its source, or (MAL-only items) by

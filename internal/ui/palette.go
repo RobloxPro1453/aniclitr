@@ -540,7 +540,7 @@ func (p *palette) draw(a *App, lines []string) []string {
 	if n := len(p.hits) - (off + maxRows); n > 0 {
 		more = fmt.Sprintf("+%d daha", n)
 	}
-	foot := stText.Bold(true).Render("↑↓") + stMuted.Render(" seç  ") + stText.Bold(true).Render("enter") + stMuted.Render(" çalıştır  ") + stText.Bold(true).Render("esc") + stMuted.Render(" kapat")
+	foot := keycap("↑↓") + " " + stMuted.Render("seç  ") + keycap("enter") + " " + stMuted.Render("çalıştır  ") + keycap("esc") + " " + stMuted.Render("kapat")
 	box = append(box, bs.Render("│")+" "+row2(foot, stFaint.Render(more), inner+1)+bs.Render("│"))
 	box = append(box, bs.Render("╰"+strings.Repeat("─", w-2)+"╯"))
 

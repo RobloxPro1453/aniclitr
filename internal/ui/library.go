@@ -594,7 +594,7 @@ func (l *library) view(a *App, w, h int) string {
 	l.sideID = sh.id
 	if sh.id == "stats" {
 		statsW := inner - sideW - kitGap
-		cols = append(cols, panel("◈ anime özeti ve istatistikler", l.statsView(a, statsW-4, bodyH-2), statsW, bodyH, l.focus == 1, cAccent))
+		cols = append(cols, panel("◈ istatistikler ve ısı haritası", l.statsView(a, statsW-4, bodyH-2), statsW, bodyH, l.focus == 1, cAccent))
 	} else {
 		mt := sh.label + fmt.Sprintf(" · %d", len(items))
 		if l.filter.Value() != "" || l.filtering {
@@ -607,7 +607,7 @@ func (l *library) view(a *App, w, h int) string {
 			if sel != nil {
 				body = l.card(a, *sel, detailW-4, bodyH-2)
 			} else {
-				body = []string{stMuted.Render("seçili bir şey yok")}
+				body = emptyState("Seçili seri yok", "Ayrıntılarını görmek için soldan bir seri seçin.", detailW-4, bodyH-2)
 			}
 			cols = append(cols, panel("ayrıntı", body, detailW, bodyH, false, acc))
 		}
@@ -667,7 +667,7 @@ func (l *library) mainPane(a *App, items []store.Item, w, h int, acc string) []s
 		h -= 3
 	}
 	if len(items) == 0 {
-		return append(out, l.empty(a, w)...)
+		return append(out, l.empty(a, w, h)...)
 	}
 	l.cur = clamp(l.cur, 0, len(items)-1)
 	if l.grid {
@@ -706,7 +706,7 @@ func (l *library) mainPane(a *App, items []store.Item, w, h int, acc string) []s
 		if it.Score > 0 {
 			c := cWarn
 			if l.scoreKey == it.Key() && l.scoreT.active() {
-				c = mix(hex("#FFFFFF"), hex(cWarn), easeOutCubic(l.scoreT.p())).hex()
+				c = mix(hex(cFlash), hex(cWarn), easeOutCubic(l.scoreT.p())).hex()
 			}
 			right = append(right, sp(ic("star")+" ", c), spb(fmt.Sprintf("%2d ", it.Score), cText))
 		} else {
@@ -782,37 +782,27 @@ func (l *library) wall(a *App, items []store.Item, w, h int, acc string) []strin
 	return out
 }
 
-func (l *library) empty(a *App, w int) []string {
+func (l *library) empty(a *App, w, h int) []string {
 	sh := l.curShelf(a)
-	art := []string{
-		"   ╭──────╮   ",
-		"   │ ◕  ◕ │   ",
-		"   │  ──  │   ",
-		"   ╰──────╯   ",
-	}
-	var out []string
-	out = append(out, "")
-	for _, s := range art {
-		out = append(out, center(fg(mix(hex(cFaint), hex(cAccent), .5).hex()).Render(s), w))
-	}
-	msg := "Bu raf boş."
+	msg := "Bu raf boş"
 	tip := "Bir animenin sayfasında a tuşuyla kitaplığa ekle."
+	key, lbl := "a", "ekle / düzenle"
 	switch {
 	case l.filter.Value() != "":
-		msg, tip = "Eşleşme yok.", "esc ile aramayı temizle."
+		msg, tip = "Eşleşme yok", "Arama filtresini temizleyip tekrar dene."
+		key, lbl = "esc", "filtreyi temizle"
 	case sh.id == "all":
-		msg = "Kitaplığın henüz boş."
-		tip = "İzlediğin her anime buraya kendiliğinden gelir; a ile durum, puan ve liste seç."
+		msg = "Kitaplığın henüz boş"
+		tip = "İzlediğin her anime buraya gelir; a ile durum, puan ve liste seç."
+		key, lbl = "/", "anime ara"
 	case sh.id == store.Completed:
-		tip = "Bir seriyi bitirdiğinde burada konfetiyle karşılanır."
+		tip = "Bir seriyi bitirdiğinde burada yerini alır."
+		key, lbl = "", ""
 	case strings.HasPrefix(sh.id, "list:"):
 		tip = "Anime sayfasında a → listeler bölümünden bu listeye ekle."
+		key, lbl = "", ""
 	}
-	out = append(out, "", center(stSub.Render(msg), w))
-	for _, t := range wrap(tip, w-8) {
-		out = append(out, center(stMuted.Render(t), w))
-	}
-	return out
+	return emptyStateAction(sh.icon, msg, tip, key, lbl, w, h)
 }
 
 // card: the right-hand detail for a library item.
@@ -928,7 +918,7 @@ func watchedCount(a *App, it store.Item) (watched, total int) {
 func (l *library) statsView(a *App, w, h int) []string {
 	all := a.lib.All()
 	if len(all) == 0 {
-		return l.empty(a, w)
+		return l.empty(a, w, h)
 	}
 	statusCounts := map[string]int{}
 	scoreBuckets := make([]int, 11) // 1..10
@@ -1114,32 +1104,4 @@ func wrapChips(chips []string, w int) []string {
 		out = append(out, line)
 	}
 	return out
-}
-
-// panel frames body as a btop-style box: rounded border, the title set into
-// the top edge, an optional right-hand tag; the focused panel's border
-// takes the accent colour.
-func panel(title string, body []string, w, h int, focused bool, acc string, tag ...string) []string {
-	// A rounded box with its label set into the top border; the focused
-	// one takes the accent. Content is w-4 wide and h-2 tall.
-	bc := cFaint
-	if focused {
-		bc = mix(hex(cFaint), hex(acc), .8).hex()
-	}
-	bs := fg(bc)
-	t := label(title, focused)
-	right := ""
-	if len(tag) > 0 && tag[0] != "" {
-		right = stMuted.Render(" " + tag[0] + " ")
-	}
-	fillW := w - 5 - lipgloss.Width(t) - lipgloss.Width(right) - 1
-	if fillW < 0 {
-		t = truncate(t, max(0, lipgloss.Width(t)+fillW))
-		fillW = 0
-	}
-	out := []string{bs.Render("╭─ ") + t + bs.Render(" "+strings.Repeat("─", fillW)) + right + bs.Render("─╮")}
-	for _, ln := range block(body, w-4, h-2) {
-		out = append(out, bs.Render("│ ")+ln+bs.Render(" │"))
-	}
-	return append(out, bs.Render("╰"+strings.Repeat("─", w-2)+"╯"))
 }

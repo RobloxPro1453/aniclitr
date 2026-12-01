@@ -155,7 +155,7 @@ func scoreBar(score int, acc string, pop float64) string {
 		if i <= score {
 			c := gradAt([]string{acc, cAccent2}, float64(i-1)/9)
 			if i == score && pop < 1 {
-				c = mix(hex("#FFFFFF"), c, easeOutCubic(pop))
+				c = mix(hex(cFlash), c, easeOutCubic(pop))
 			}
 			b.WriteString(fg(c.hex()).Render("★"))
 		} else {
@@ -234,7 +234,7 @@ func (p *libPopup) view(a *App) []string {
 		}
 		body = append(body, row(inner, bg, left, right))
 	}
-	body = append(body, "", stFaint.Render("enter seç · ↑↓ gez · esc kapat"))
+	body = append(body, "", keycap("enter")+" "+stMuted.Render("seç  ")+keycap("↑↓")+" "+stMuted.Render("gez  ")+keycap("esc")+" "+stMuted.Render("kapat"))
 	return boxed(body, W, ic("library")+" kitaplık", bs)
 }
 

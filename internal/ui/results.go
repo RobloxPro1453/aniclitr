@@ -452,21 +452,23 @@ func (r *results) view(a *App, w, ht int) string {
 	var left []string
 	switch {
 	case len(r.items) == 0 && r.animating(a):
-		for i := 0; i < min(5, listH); i++ {
-			t := (sin(float64(a.frame)/6+float64(i)*.7) + 1) / 2
-			c := mix(hex(cSurface), hex(cShade), t).hex()
-			left = append(left, "  "+fg(c).Render("●")+"  "+fg(c).Render(strings.Repeat("▬", 12+int(hash(i+3)*20))))
-		}
+		left = loadingState(a.frame, "Aranıyor…", "“"+r.query+"” için kaynaklar sorgulanıyor", lw-4, listH)
 	case len(r.items) == 0:
-		left = append(left, stSub.Render("Sonuç bulunamadı."), "")
+		var errs []string
 		for _, id := range r.order {
 			if s := r.states[id]; s.err != nil {
-				left = append(left, stErr.Render("✗ ")+stSub.Render(s.info.Name+": ")+stMuted.Render(truncate(shortErr(s.err), lw-24)))
+				errs = append(errs, s.info.Name+": "+truncate(shortErr(s.err), max(16, lw-24)))
 			}
 		}
-		left = append(left, "", stMuted.Render("Japonca veya İngilizce adla ya da daha kısa bir kelimeyle tekrar arayın."))
-		if !a.cfg.Legacy {
-			left = append(left, stMuted.Render("Eski seriler için ")+stText.Render("alt+a")+stMuted.Render(" ile TürkAnime arşivini tarayın."))
+		if len(errs) > 0 {
+			left = errorState("Sonuç bulunamadı", strings.Join(errs, " · "), "esc", lw-4, listH)
+		} else {
+			tip := "Japonca veya İngilizce adla ya da daha kısa bir kelimeyle tekrar arayın."
+			key, lbl := "/", "yeni arama"
+			if !a.cfg.Legacy {
+				key, lbl = "alt+a", "TürkAnime arşivini tara"
+			}
+			left = emptyStateAction("⌕", "Sonuç bulunamadı", tip, key, lbl, lw-4, listH)
 		}
 	default:
 		r.cur = clamp(r.cur, 0, len(r.items)-1)
@@ -498,6 +500,8 @@ func (r *results) view(a *App, w, ht int) string {
 				}
 			}
 			right = detailPane(a, an, it.alts, rw-4, h-2, r.descOff, r.prevPost, r.posterAt.p())
+		} else {
+			right = emptyState("Seçim yok", "Ayrıntısını görmek için soldan bir anime seçin.", rw-4, h-2)
 		}
 		cols = append(cols, panel("ayrıntı", right, rw, h, false, cAccent))
 	}

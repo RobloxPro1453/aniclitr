@@ -304,15 +304,9 @@ func (s *charactersScreen) listPane(a *App, vis []anilist.Character, w, h int, a
 		}
 		return out
 	case s.err != nil:
-		return append(out,
-			"",
-			stErr.Render("✗ karakterler alınamadı"),
-			stMuted.Render(truncate(shortErr(s.err), w)),
-			"",
-			stSub.Render("r tekrar dene · esc geri"),
-		)
+		return errorState("Karakterler alınamadı", shortErr(s.err), "r", w, h)
 	case len(vis) == 0:
-		return append(out, "", stSub.Render("Eşleşen karakter bulunamadı."))
+		return emptyStateAction("❖", "Eşleşen karakter bulunamadı", "Filtreyi temizleyip tekrar deneyin.", "esc", "filtreyi temizle", w, h)
 	}
 
 	s.cur = clamp(s.cur, 0, len(vis)-1)
@@ -356,10 +350,10 @@ func (s *charactersScreen) listPane(a *App, vis []anilist.Character, w, h int, a
 
 func (s *charactersScreen) detailPane(a *App, vis []anilist.Character, w, h int, acc string) []string {
 	if s.loading {
-		return []string{"", fg(acc).Render(spinner(a.frame/2)) + stMuted.Render(" karakter bilgileri yükleniyor…")}
+		return loadingState(a.frame, "Yükleniyor…", "Karakter ve seslendirme kadrosu alınıyor", w, h)
 	}
 	if s.cur < 0 || s.cur >= len(vis) {
-		return []string{"", stMuted.Render("Seçili karakter yok.")}
+		return emptyState("Seçili karakter yok", "Ayrıntı görmek için soldan bir karakter seçin.", w, h)
 	}
 	c := vis[s.cur]
 
@@ -413,21 +407,22 @@ func (s *charactersScreen) detailPane(a *App, vis []anilist.Character, w, h int,
 	}
 	info = append(info, badgeLine)
 
-	var facts []string
+	var factRows []string
 	if g := genderTR(c.Gender); g != "" {
-		facts = append(facts, "Cinsiyet: "+g)
+		factRows = append(factRows, kvRow("Cinsiyet", g, 11, tw))
 	}
 	if c.Age != "" && c.Age != "-" {
-		facts = append(facts, "Yaş: "+strings.TrimSpace(c.Age))
+		factRows = append(factRows, kvRow("Yaş", strings.TrimSpace(c.Age), 11, tw))
 	}
 	if c.DateOfBirth.Day > 0 && c.DateOfBirth.Month > 0 {
-		facts = append(facts, fmt.Sprintf("Doğum: %d %s", c.DateOfBirth.Day, monthTR(c.DateOfBirth.Month)))
+		factRows = append(factRows, kvRow("Doğum", fmt.Sprintf("%d %s", c.DateOfBirth.Day, monthTR(c.DateOfBirth.Month)), 11, tw))
 	}
 	if c.BloodType != "" {
-		facts = append(facts, "Kan: "+c.BloodType)
+		factRows = append(factRows, kvRow("Kan grubu", c.BloodType, 11, tw))
 	}
-	if len(facts) > 0 {
-		info = append(info, "", stSub.Render(strings.Join(facts, "  ·  ")))
+	if len(factRows) > 0 {
+		info = append(info, "")
+		info = append(info, factRows...)
 	}
 
 	// Voice Actor (Seiyuu) card section
@@ -450,11 +445,11 @@ func (s *charactersScreen) detailPane(a *App, vis []anilist.Character, w, h int,
 		if len(vaMeta) > 0 {
 			info = append(info, stMuted.Render("  "+strings.Join(vaMeta, " · ")))
 		}
-		toggleTxt := "v: seiyuu fotoğrafını göster"
+		toggleTxt := "seiyuu fotoğrafını göster"
 		if s.showVA {
-			toggleTxt = "v: karakter portresine dön"
+			toggleTxt = "karakter portresine dön"
 		}
-		info = append(info, stFaint.Render("  ["+toggleTxt+"]"))
+		info = append(info, "  "+keycap("v")+" "+stMuted.Render(toggleTxt))
 	}
 
 	var out []string

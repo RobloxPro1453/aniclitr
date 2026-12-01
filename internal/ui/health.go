@@ -110,8 +110,14 @@ func (s *sourcesScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *sourcesScreen) view(a *App, w, h int) string {
-	cw := min(100, w-6)
-	out := pageHeadCol("Kaynaklar", "Kaynakların erişilebilirliği ve etkinlik durumu", "", cw, w, h)
+	cw := min(100, w-kitPad*2)
+	head := pageHeadCol("Kaynaklar", "Kaynakların erişilebilirliği ve etkinlik durumu", "", cw, w, h)
+	foot := center(fit(stMuted.Render("Katalog araması AniList üzerinden yapılır; seçilen anime tüm açık kaynaklarda paralel aranır."), cw), w)
+	boxH := max(6, h-len(head)-2)
+	iw := cw - 4
+	ih := boxH - 2
+
+	var body []string
 	band := s.gl.row(a, s.cur)
 	for i, p := range source.All() {
 		in := p.Info()
@@ -136,9 +142,9 @@ func (s *sourcesScreen) view(a *App, w, h int) string {
 		default:
 			state, sc = fmt.Sprintf("● çalışıyor · %d ms", hl.Latency.Milliseconds()), cOK
 		}
-		out = append(out, center(row(cw, bg, []span{bar, sp("● ", sourceColor(in.ID)), span{t: in.Name, c: cText, bold: sel}, sp("  "+sourceRole(in), cMuted)}, []span{sp(state+" ", sc)}), w))
+		body = append(body, row(iw, bg, []span{bar, sp("● ", sourceColor(in.ID)), span{t: in.Name, c: cText, bold: sel}, sp("  "+sourceRole(in), cMuted)}, []span{sp(state+" ", sc)}))
 		if in.Note != "" {
-			out = append(out, center(fit(stMuted.Render("    "+in.Note), cw), w))
+			body = append(body, fit(stMuted.Render("    "+in.Note), iw))
 		}
 		if on && probed {
 			lat := float64(hl.Latency) / float64(3*time.Second)
@@ -147,7 +153,7 @@ func (s *sourcesScreen) view(a *App, w, h int) string {
 				detail = "    son yoklama · " + ts
 			}
 			if hl.Err != "" {
-				detail += "  ·  " + truncate(hl.Err, cw-40)
+				detail += "  ·  " + truncate(hl.Err, max(10, iw-40))
 			}
 			bc := cOK
 			if hl.Slow() {
@@ -156,18 +162,25 @@ func (s *sourcesScreen) view(a *App, w, h int) string {
 			if !hl.OK {
 				bc, lat = cErr, 1
 			}
-			out = append(out, center(fit("    "+renderSpans(miniBar(24, lat, bc))+stMuted.Render(detail), cw), w))
+			body = append(body, fit("    "+renderSpans(miniBar(24, lat, bc))+stMuted.Render(detail), iw))
 		}
 		if on {
 			if bl := diag.SummaryLine(in.ID); bl != "" {
-				out = append(out, center(fit(stFaint.Render("    tanılama: ")+stMuted.Render(truncate(bl, cw-16)), cw), w))
+				body = append(body, fit(stFaint.Render("    tanılama: ")+stMuted.Render(truncate(bl, max(10, iw-16))), iw))
 			}
 		}
-		out = append(out, "")
+		body = append(body, "")
 	}
-	out = append(out, center(stFaint.Render(strings.Repeat("─", cw)), w),
-		center(fit(stMuted.Render("Katalog araması AniList üzerinden yapılır; seçilen anime tüm açık kaynaklarda paralel olarak aranır."), cw), w))
-	return strings.Join(out, "\n")
+	if len(body) > ih {
+		body = body[:ih]
+	}
+	box := panel("kaynak durumu", body, cw, boxH, true, cAccent, fmt.Sprintf("%d kaynak", len(source.All())))
+	out := append([]string{}, head...)
+	for _, l := range box {
+		out = append(out, center(l, w))
+	}
+	out = append(out, "", foot)
+	return strings.Join(block(out, w, h), "\n")
 }
 
 // sourceRole is the short role label of a source.

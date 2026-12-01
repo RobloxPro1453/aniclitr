@@ -8,7 +8,6 @@ import (
 	"unicode"
 
 	tea "github.com/charmbracelet/bubbletea"
-	"github.com/charmbracelet/lipgloss"
 
 	"aniclitr/internal/download"
 	"aniclitr/internal/mal"
@@ -460,63 +459,51 @@ func (s *torrentScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *torrentScreen) view(a *App, w, h int) string {
-	pad := 2
+	pad := kitPad
 	inner := max(48, w-pad*2)
 	activeTab := torrentTabs[s.tab]
 
-	leftHead := gradient("Torrent · Nyaa.si", brand, true) + "   " + pill(activeTab.short, activeTab.accent)
-	if s.focus == 2 {
-		leftHead = gradient("Torrent · Dosya Seçici", brand, true) + "   " + pill("GÖMÜLÜ AKIŞ", cOK)
-	} else if s.noRemake {
-		leftHead += " " + fg(cSub).Background(colorOf(cSurface)).Render(" remake hariç ")
-	}
-	rightHead := keycap("o") + " " + stSub.Render(s.sortMode.Label()) + "   " +
-		keycap("q") + " " + stSub.Render(torrentQualFilters[s.qualIdx])
-	if s.focus == 2 {
-		rightHead = keycap("enter") + " " + stSub.Render("anlık izle") + "   " + keycap("d") + " " + stSub.Render("indir") + "   " + keycap("esc") + " " + stMuted.Render("listeye dön")
-	}
-	gap := max(2, inner-lipgloss.Width(leftHead)-lipgloss.Width(rightHead))
-	headLine := fit(leftHead+strings.Repeat(" ", gap)+rightHead, inner)
-
 	var top []string
-	top = append(top, headLine)
 	if s.focus == 2 {
-		top = append(top, stSub.Render(truncate(s.openItem.Title, inner)))
+		meta := keycap("enter") + " " + stSub.Render("anlık izle") + "   " + keycap("d") + " " + stSub.Render("indir")
+		top = pageHeadIn("Torrent · Dosya Seçici", truncate(s.openItem.Title, max(20, inner-12)), meta, inner, h)
 	} else {
+		meta := keycap("o") + " " + stSub.Render(s.sortMode.Label()) + "   " + keycap("q") + " " + stSub.Render(torrentQualFilters[s.qualIdx])
+		top = pageHeadIn("Torrent · Nyaa.si", "Doğrudan gömülü mpv akışı ve düzenli indirme", meta, inner, h)
 		top = append(top, s.in.view(inner, s.focus == 0, a.frame)...)
-		var tabs []string
+		tabs := make([]tabSpec, len(torrentTabs))
 		for i, t := range torrentTabs {
-			lbl := fmt.Sprintf("%d %s", i+1, t.label)
-			if i == s.tab {
-				tabs = append(tabs, pill(lbl, t.accent))
-			} else {
-				tabs = append(tabs, fg(cMuted).Background(colorOf(cSurface)).Render(" "+lbl+" "))
-			}
+			tabs[i] = tabSpec{label: fmt.Sprintf("%d %s", i+1, t.label), acc: t.accent}
 		}
-		top = append(top, truncate(strings.Join(tabs, " "), inner))
+		top = append(top, tabBar(tabs, s.tab, inner))
+		if s.noRemake || s.qualIdx > 0 || s.sortMode != 0 {
+			filters := []pillSpec{
+				{label: "sıra: " + s.sortMode.Label(), active: s.sortMode != 0, acc: activeTab.accent},
+				{label: "kalite: " + torrentQualFilters[s.qualIdx], active: s.qualIdx > 0, acc: activeTab.accent},
+				{label: "remake hariç", active: s.noRemake, acc: cWarn},
+			}
+			top = append(top, filterStrip(filters, inner))
+		}
 	}
 
-	bodyH := max(6, h-len(top)-1)
+	bodyH := max(6, h-len(top))
 	var body []string
 	if s.focus == 2 {
 		body = s.renderFilePickerPane(a, inner, bodyH)
-	} else if inner >= 102 {
-		detW := clamp(inner*34/100, 34, 46)
-		listW := inner - detW - 2
-		leftPane := s.renderListPane(a, listW, bodyH, activeTab.accent)
-		rightPane := s.renderDetailPane(a, detW, bodyH, activeTab.accent)
-		body = hjoin(2, leftPane, rightPane)
 	} else {
-		body = s.renderListPane(a, inner, bodyH, activeTab.accent)
+		lw, rw := split(inner)
+		if rw > 0 {
+			leftPane := s.renderListPane(a, lw, bodyH, activeTab.accent)
+			rightPane := s.renderDetailPane(a, rw, bodyH, activeTab.accent)
+			body = hjoin(kitGap, leftPane, rightPane)
+		} else {
+			body = s.renderListPane(a, inner, bodyH, activeTab.accent)
+		}
 	}
 
-	var out []string
-	for _, l := range top {
-		out = append(out, strings.Repeat(" ", pad)+fit(l, inner))
-	}
-	out = append(out, "")
-	for _, l := range body {
-		out = append(out, strings.Repeat(" ", pad)+fit(l, inner))
+	out := append(top, body...)
+	for i := range out {
+		out[i] = strings.Repeat(" ", pad) + fit(out[i], inner)
 	}
 	return strings.Join(block(out, w, h), "\n")
 }
@@ -533,7 +520,7 @@ func (s *torrentScreen) renderFilePickerPane(a *App, w, h int) []string {
 
 	var rows []string
 	if len(s.files) == 0 {
-		rows = append(rows, "", stMuted.Render("Oynatılabilir video dosyası yok."))
+		rows = emptyState("Dosya bulunamadı", "Oynatılabilir video dosyası yok.", innerW, listH)
 	} else {
 		s.fCur = clamp(s.fCur, 0, len(s.files)-1)
 		s.fOff = scroll(s.fCur, s.fOff, listH, len(s.files))
@@ -594,34 +581,16 @@ func (s *torrentScreen) renderListPane(a *App, w, h int, acc string) []string {
 	var rows []string
 	switch {
 	case s.busy:
-		rows = append(rows, "", fg(acc).Render(spinner(a.frame/2))+" "+stSub.Render("Nyaa.si aranıyor…"))
-		for i := 0; i < 4 && len(rows) < listH; i++ {
-			rows = append(rows, "  "+fg(cSurface).Render(strings.Repeat("▬", min(innerW-6, 24+i*7))))
-		}
+		rows = loadingState(a.frame, "Nyaa.si aranıyor…", "“"+s.queried+"” için torrentler çekiliyor", innerW, listH)
 	case s.err != nil:
-		rows = append(rows, "",
-			stErr.Bold(true).Render("✗ Nyaa.si'ye ulaşılamadı"),
-			stMuted.Render(truncate(shortErr(s.err), innerW)),
-			"",
-			keycap("r")+" "+stSub.Render("tekrar dene"),
-		)
+		rows = errorState("Nyaa.si'ye ulaşılamadı", shortErr(s.err), "r", innerW, listH)
 	case s.queried == "":
-		rows = append(rows, "",
-			stText.Bold(true).Render("Nyaa.si Gömülü Torrent Akışı & İndirme"),
-			stSub.Render("Yukarıdaki kutuya anime adını yazıp Enter'a bas."),
-			"",
-			stMuted.Render("Kategoriler:"),
-			"  "+keycap("1")+" "+stSub.Render("Tümü")+"   "+keycap("2")+" "+fg(cSky).Render("Türkçe / Diğer")+"   "+keycap("3")+" "+stSub.Render("İngilizce"),
-			"  "+keycap("4")+" "+fg(cWarn).Bold(true).Render("Raw (Ham Japonca)")+"   "+keycap("5")+" "+fg(cOK).Render("Güvenilir"),
-			"",
-			stMuted.Render("Enter: harici istemci olmadan anlık mpv akışı  ·  d: düzenli indir (ctrl+d)"),
-		)
+		rows = emptyStateAction("✦", "Nyaa.si Gömülü Torrent Akışı", "Yukarıdaki kutuya anime adını yazıp Enter'a basın; 1-5 ile sekme değiştirin.", "enter", "ara & anlık mpv akışı", innerW, listH)
 	case len(s.items) == 0:
-		rows = append(rows, "", stMuted.Render("Bu filtrede sonuç yok."))
 		if len(s.rawItems) > 0 {
-			rows = append(rows, "", keycap("q")+" "+stSub.Render("kalite süzgecini temizle ("+fmt.Sprintf("%d gizli sonuç", len(s.rawItems))+")"))
+			rows = emptyStateAction("✦", "Bu filtrede sonuç yok", fmt.Sprintf("%d gizli sonuç var.", len(s.rawItems)), "q", "kalite süzgecini temizle", innerW, listH)
 		} else {
-			rows = append(rows, "", stMuted.Render("1-5 ile başka kategori (örn. 1 Tümü veya 4 Raw) dene."))
+			rows = emptyState("Sonuç bulunamadı", "1-5 ile başka kategori (örn. 1 Tümü veya 4 Raw) deneyin.", innerW, listH)
 		}
 	default:
 		s.cur = clamp(s.cur, 0, len(s.items)-1)
@@ -675,14 +644,8 @@ func (s *torrentScreen) renderDetailPane(a *App, w, h int, acc string) []string 
 	bodyH := max(3, h-2)
 
 	if len(s.items) == 0 || s.cur >= len(s.items) {
-		empty := []string{
-			"",
-			center(stText.Bold(true).Render("Ayrıntı & Anlık Akış"), innerW),
-			center(stMuted.Render("Bir torrent seçildiğinde"), innerW),
-			center(stMuted.Render("grup, çözünürlük, seed sağlığı"), innerW),
-			center(stMuted.Render("ve gömülü mpv akışı burada görünür."), innerW),
-		}
-		return panel("ayrıntı", block(empty, innerW, bodyH), w, h, false, cFaint, "")
+		empty := emptyState("Ayrıntı & Anlık Akış", "Bir torrent seçildiğinde grup, çözünürlük, seed sağlığı ve gömülü mpv akışı burada görünür.", innerW, bodyH)
+		return panel("ayrıntı", empty, w, h, false, cFaint, "")
 	}
 
 	it := s.items[s.cur]
@@ -738,24 +701,21 @@ func (s *torrentScreen) renderDetailPane(a *App, w, h int, acc string) []string 
 	seedRatio := float64(it.Seeders) / float64(max(1, it.Seeders+it.Leechers))
 	out = append(out, progressBar(innerW, seedRatio, []string{sc, cAccent2}), "")
 
-	kv := func(k, v string) string {
-		return fit(stMuted.Render(k), 12) + stText.Render(truncate(v, max(8, innerW-12)))
-	}
-	out = append(out, kv("Boyut", it.Size))
+	out = append(out, kvRow("Boyut", it.Size, 12, innerW))
 	if it.Category != "" {
-		out = append(out, kv("Kategori", it.Category))
+		out = append(out, kvRow("Kategori", it.Category, 12, innerW))
 	}
 	if it.Group != "" {
-		out = append(out, kv("Grup", it.Group))
+		out = append(out, kvRow("Grup", it.Group, 12, innerW))
 	}
-	out = append(out, kv("İndirme", fmt.Sprintf("%d kez", it.Downloads)))
+	out = append(out, kvRow("İndirme", fmt.Sprintf("%d kez", it.Downloads), 12, innerW))
 	if !it.Published.IsZero() {
 		rel := agoLong(it.Published)
 		abs := it.Published.Local().Format("02.01.2006")
 		if strings.Contains(rel, "önce") || rel == "şimdi" || rel == "yeni" {
-			out = append(out, kv("Tarih", rel+" ("+abs+")"))
+			out = append(out, kvRow("Tarih", rel+" ("+abs+")", 12, innerW))
 		} else {
-			out = append(out, kv("Tarih", abs))
+			out = append(out, kvRow("Tarih", abs, 12, innerW))
 		}
 	}
 

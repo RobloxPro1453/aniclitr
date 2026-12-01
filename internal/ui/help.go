@@ -120,7 +120,7 @@ func (a *App) helpBox() []string {
 	} else {
 		body = append(body, render(groups)...)
 	}
-	body = append(body, "", stMuted.Render("herhangi bir tuş ile kapat"))
+	body = append(body, "", keycap("herhangi bir tuş")+" "+stMuted.Render("kapat"))
 	if maxH := a.h - 6; len(body) > maxH && maxH > 4 {
 		body = append(body[:maxH-1], stMuted.Render("… (pencereyi büyüt)"))
 	}

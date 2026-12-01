@@ -120,12 +120,18 @@ func (s *hostOrderScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *hostOrderScreen) view(a *App, w, h int) string {
-	cw := min(80, w-6)
+	cw := min(84, w-kitPad*2)
 	meta := ""
 	if n := len(a.cfg.OnlyHosts); n > 0 {
 		meta = fmt.Sprintf("yalnızca %d sunucu", n)
 	}
-	out := pageHeadCol("Sunucu sırası", "hızlı oynatma bu sırayı izler", meta, cw, w, h)
+	head := pageHeadCol("Sunucu sırası", "hızlı oynatma bu sırayı izler", meta, cw, w, h)
+	note := "Önce kalite tercihi, sonra bu sıra uygulanır. \"Asla\" ve \"yalnızca\" yalnızca otomatik seçimi etkiler: " +
+		"uygun sunucuların hiçbiri açılmazsa diğerleri yine denenir. Fansub seçicide her sunucu elle seçilebilir."
+	noteLines := wrap(note, cw)
+	boxH := max(6, h-len(head)-len(noteLines)-1)
+	iw := cw - 4
+	var rows []string
 	band := s.gl.row(a, s.cur)
 	for i, host := range s.order {
 		sel := i == band
@@ -142,14 +148,17 @@ func (s *hostOrderScreen) view(a *App, w, h int) string {
 		case len(a.cfg.OnlyHosts) > 0:
 			right = append(right, sp("yedek ", cMuted))
 		}
-		out = append(out, center(row(cw, bg,
-			[]span{bar, sp(fmt.Sprintf("%d. ", i+1), cMuted), {t: host, c: cText, bold: sel}}, right), w))
+		rows = append(rows, row(iw, bg,
+			[]span{bar, sp(fmt.Sprintf("%d. ", i+1), cMuted), {t: host, c: cText, bold: sel}}, right))
 	}
-	out = append(out, "", center(stFaint.Render(strings.Repeat("─", cw)), w))
-	note := "Önce kalite tercihi, sonra bu sıra uygulanır. \"Asla\" ve \"yalnızca\" yalnızca otomatik seçimi etkiler: " +
-		"uygun sunucuların hiçbiri açılmazsa diğerleri yine denenir. Fansub seçicide her sunucu elle seçilebilir."
-	for _, l := range wrap(note, cw) {
+	box := panel("öncelik sırası", rows, cw, boxH, true, cAccent, fmt.Sprintf("%d sunucu", len(s.order)))
+	out := append([]string{}, head...)
+	for _, l := range box {
+		out = append(out, center(l, w))
+	}
+	out = append(out, "")
+	for _, l := range noteLines {
 		out = append(out, center(fit(stMuted.Render(l), cw), w))
 	}
-	return strings.Join(out, "\n")
+	return strings.Join(block(out, w, h), "\n")
 }

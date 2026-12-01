@@ -246,9 +246,39 @@ func menuRowOf(items []mItem, idx int) int {
 
 // emptyState fills a region with a short centred message.
 func emptyState(title, text string, w, h int) []string {
-	body := []string{stText.Bold(true).Render(title)}
-	for _, l := range wrap(text, min(w-4, 56)) {
-		body = append(body, stMuted.Render(l))
+	return emptyStateAction("", title, text, "", "", w, h)
+}
+
+// emptyStateAction fills a region with a centred icon, title, wrapped
+// explanation, and optional keycap action cue.
+func emptyStateAction(icon, title, text, actionKey, actionLabel string, w, h int) []string {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	var body []string
+	if icon != "" {
+		body = append(body, fg(cAccent).Bold(true).Render(icon), "")
+	}
+	if title != "" {
+		body = append(body, stText.Bold(true).Render(truncate(title, max(4, w-2))))
+	}
+	if text != "" {
+		for _, l := range wrap(text, max(8, min(w-4, 56))) {
+			body = append(body, stMuted.Render(l))
+		}
+	}
+	if actionKey != "" || actionLabel != "" {
+		cue := ""
+		if actionKey != "" {
+			cue = keycap(actionKey)
+		}
+		if actionLabel != "" {
+			if cue != "" {
+				cue += " "
+			}
+			cue += stSub.Render(actionLabel)
+		}
+		body = append(body, "", cue)
 	}
 	out := make([]string, 0, h)
 	top := max(0, (h-len(body))/3)
@@ -259,6 +289,226 @@ func emptyState(title, text string, w, h int) []string {
 		out = append(out, center(l, w))
 	}
 	return block(out, w, h)
+}
+
+// loadingState renders a consistent centred spinner + title + detail card.
+func loadingState(frame int, title, detail string, w, h int) []string {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	head := fg(cAccent).Bold(true).Render(spinner(frame/2)) + "  " + stText.Bold(true).Render(truncate(title, max(6, w-6)))
+	body := []string{head}
+	if detail != "" {
+		for _, l := range wrap(detail, max(8, min(w-4, 56))) {
+			body = append(body, stMuted.Render(l))
+		}
+	}
+	out := make([]string, 0, h)
+	top := max(0, (h-len(body))/3)
+	for i := 0; i < top; i++ {
+		out = append(out, "")
+	}
+	for _, l := range body {
+		out = append(out, center(l, w))
+	}
+	return block(out, w, h)
+}
+
+// errorState renders a clear non-crashing error card with an optional retry keycap.
+func errorState(title, errMsg, retryKey string, w, h int) []string {
+	if w <= 0 || h <= 0 {
+		return nil
+	}
+	head := fg(cErr).Bold(true).Render("✗") + "  " + stText.Bold(true).Render(truncate(title, max(6, w-6)))
+	body := []string{head}
+	if errMsg != "" {
+		body = append(body, "")
+		for _, l := range wrap(errMsg, max(8, min(w-4, 58))) {
+			body = append(body, stSub.Render(l))
+		}
+	}
+	if retryKey != "" {
+		body = append(body, "", keycap(retryKey)+" "+stMuted.Render("tekrar dene"))
+	}
+	out := make([]string, 0, h)
+	top := max(0, (h-len(body))/3)
+	for i := 0; i < top; i++ {
+		out = append(out, "")
+	}
+	for _, l := range body {
+		out = append(out, center(l, w))
+	}
+	return block(out, w, h)
+}
+
+// panel frames body as a rounded box: title in the top edge, optional
+// right-hand tag; focused panel border uses acc. Inner area is (w-4) × (h-2).
+func panel(title string, body []string, w, h int, focused bool, acc string, tag ...string) []string {
+	if w < 6 || h < 3 {
+		return block(body, max(0, w), max(0, h))
+	}
+	if acc == "" {
+		acc = cAccent
+	}
+	bc := cFaint
+	if focused {
+		bc = mix(hex(cFaint), hex(acc), .8).hex()
+	}
+	bs := fg(bc)
+	t := label(title, focused)
+	right := ""
+	if len(tag) > 0 && tag[0] != "" {
+		right = stMuted.Render(" " + tag[0] + " ")
+	}
+	fillW := w - 5 - lipgloss.Width(t) - lipgloss.Width(right) - 1
+	if fillW < 0 {
+		t = truncate(t, max(0, lipgloss.Width(t)+fillW))
+		fillW = w - 5 - lipgloss.Width(t) - lipgloss.Width(right) - 1
+		if fillW < 0 {
+			right = ""
+			fillW = max(0, w-5-lipgloss.Width(t)-1)
+		}
+	}
+	out := []string{bs.Render("╭─ ") + t + bs.Render(" "+strings.Repeat("─", fillW)) + right + bs.Render("─╮")}
+	for _, ln := range block(body, w-4, h-2) {
+		out = append(out, bs.Render("│ ")+ln+bs.Render(" │"))
+	}
+	return append(out, bs.Render("╰"+strings.Repeat("─", max(0, w-2))+"╯"))
+}
+
+// tabSpec describes one tab in a unified horizontal tabBar.
+type tabSpec struct {
+	label string
+	meta  string
+	acc   string
+}
+
+// tabBar renders a consistent single-line tab strip with active pill emphasis.
+func tabBar(tabs []tabSpec, active, w int) string {
+	if len(tabs) == 0 || w <= 0 {
+		return ""
+	}
+	var parts []string
+	used := 0
+	for i, t := range tabs {
+		acc := t.acc
+		if acc == "" {
+			acc = cAccent
+		}
+		var seg string
+		if i == active {
+			txt := t.label
+			if t.meta != "" {
+				txt += " · " + t.meta
+			}
+			seg = pill(txt, acc)
+		} else {
+			txt := " " + stMuted.Render(t.label)
+			if t.meta != "" {
+				txt += " " + stFaint.Render(t.meta)
+			}
+			txt += " "
+			seg = txt
+		}
+		sw := lipgloss.Width(seg)
+		if used > 0 && used+1+sw > w {
+			if i <= active {
+				// Keep active tab visible even on tight terminals.
+				parts = []string{truncate(seg, w)}
+			}
+			break
+		}
+		if used > 0 {
+			used++
+		}
+		used += sw
+		parts = append(parts, seg)
+	}
+	return fit(strings.Join(parts, " "), w)
+}
+
+// pillSpec describes a toggleable filter chip in filterStrip.
+type pillSpec struct {
+	label  string
+	active bool
+	acc    string
+}
+
+// filterStrip renders secondary filter chips in a single aligned line.
+func filterStrip(pills []pillSpec, w int) string {
+	if len(pills) == 0 || w <= 0 {
+		return ""
+	}
+	var parts []string
+	used := 0
+	for _, p := range pills {
+		acc := p.acc
+		if acc == "" {
+			acc = cAccent2
+		}
+		var seg string
+		if p.active {
+			seg = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(cText)).
+				Background(lipgloss.Color(mix(hex(cSurface), hex(acc), .35).hex())).
+				Bold(true).
+				Render(" " + p.label + " ")
+		} else {
+			seg = lipgloss.NewStyle().
+				Foreground(lipgloss.Color(cMuted)).
+				Background(lipgloss.Color(cSurface)).
+				Render(" " + p.label + " ")
+		}
+		sw := lipgloss.Width(seg)
+		if used > 0 && used+1+sw > w {
+			break
+		}
+		if used > 0 {
+			used++
+		}
+		used += sw
+		parts = append(parts, seg)
+	}
+	return fit(strings.Join(parts, " "), w)
+}
+
+// kvRow formats an aligned key-value row with label column width lw inside w.
+func kvRow(keyLabel, value string, lw, w int) string {
+	if w <= 0 {
+		return ""
+	}
+	if lw < 6 {
+		lw = 6
+	}
+	if lw > w/2 {
+		lw = max(4, w/2)
+	}
+	k := fit(stMuted.Render(truncate(keyLabel, lw-1)), lw)
+	valW := max(0, w-lw)
+	v := stText.Render(truncate(value, valW))
+	if strings.Contains(value, "\x1b[") {
+		v = truncate(value, valW)
+	}
+	return fit(k+v, w)
+}
+
+// modalBox frames a centered modal/overlay with unified rounded borders,
+// header title/meta, body lines, and optional keycap footer hints.
+func modalBox(title, meta string, body []string, hints []hint, w, h int) []string {
+	w = max(24, w)
+	inner := w - 4
+	content := make([]string, 0, len(body)+3)
+	for _, ln := range body {
+		content = append(content, fit(ln, inner))
+	}
+	if len(hints) > 0 {
+		content = append(content, stFaint.Render(strings.Repeat("─", inner)))
+		content = append(content, fit(novaHints(hints, inner), inner))
+	}
+	if h <= 0 {
+		h = len(content) + 2
+	}
+	return panel(title, content, w, h, true, cAccent, meta)
 }
 
 // pageHeadCol is pageHead for a centred column of width cw: the title sits

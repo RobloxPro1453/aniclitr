@@ -105,21 +105,23 @@ func (s *franchiseScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *franchiseScreen) view(a *App, w, h int) string {
-	cw := min(92, w-4)
+	cw := min(96, w-kitPad*2)
 	head := pageHeadCol("İzleme Sırası & Evren Ağacı", s.an.Title+" · Kronolojik & yayın sırası", "", cw, w, h)
-	bodyH := max(6, h-len(head)-2)
+	boxH := max(6, h-len(head))
+	iw := cw - 4
+	ih := boxH - 2
 	var rows []string
 	switch {
 	case s.loading:
-		rows = append(rows, center(stAccent.Render(spinner(a.frame/2))+" "+stSub.Render("AniList ilişki grafiği çözülüyor…"), cw))
+		rows = loadingState(a.frame, "Evren ağacı çözülüyor…", "AniList ilişki grafiği alınıyor", iw, ih)
 	case s.err != nil:
-		rows = append(rows, center(stErr.Render("✗ "+s.err.Error()), cw))
+		rows = errorState("İzleme sırası alınamadı", shortErr(s.err), "esc", iw, ih)
 	case len(s.tree.Nodes) == 0:
-		rows = append(rows, center(stMuted.Render("İlişkili sezon veya film bulunamadı."), cw))
+		rows = emptyState("İlişki bulunamadı", "İlişkili sezon veya film bulunamadı.", iw, ih)
 	default:
-		s.off = scroll(s.cur, s.off, bodyH, len(s.tree.Nodes))
+		s.off = scroll(s.cur, s.off, ih, len(s.tree.Nodes))
 		band := s.gl.row(a, s.cur)
-		for i := s.off; i < len(s.tree.Nodes) && len(rows) < bodyH; i++ {
+		for i := s.off; i < len(s.tree.Nodes) && len(rows) < ih; i++ {
 			n := s.tree.Nodes[i]
 			sel := i == band
 			bg, bar := "", sp("  ", cText)
@@ -153,15 +155,23 @@ func (s *franchiseScreen) view(a *App, w, h int) string {
 			if sel {
 				tc = cAccent
 			}
-			rows = append(rows, row(cw, bg,
+			line := row(iw, bg,
 				[]span{bar, sp(prefix, cMuted), sp(mark+" ", mc), span{t: n.Title, c: tc, bold: sel}},
 				[]span{sp(meta+" ", cMuted)},
-			))
+			)
+			if i == s.cur {
+				line = anchor() + line
+			}
+			rows = append(rows, line)
 		}
 	}
-	var out []string
-	out = append(out, head...)
-	for _, r := range block(rows, cw, bodyH) {
+	tag := ""
+	if len(s.tree.Nodes) > 0 {
+		tag = fmt.Sprintf("%d halka", len(s.tree.Nodes))
+	}
+	box := panel("evren ağacı", rows, cw, boxH, true, cAccent, tag)
+	out := append([]string{}, head...)
+	for _, r := range box {
 		out = append(out, center(r, w))
 	}
 	return strings.Join(block(out, w, h), "\n")
@@ -233,20 +243,22 @@ func (s *ostScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *ostScreen) view(a *App, w, h int) string {
-	cw := min(90, w-4)
+	cw := min(94, w-kitPad*2)
 	head := pageHeadCol("OST & Müzik Katmanı", s.an.Title+" · Opening, Ending ve Insert parçalar (AnimeThemes)", "", cw, w, h)
-	bodyH := max(6, h-len(head)-2)
+	boxH := max(6, h-len(head))
+	iw := cw - 4
+	ih := boxH - 2
 	var rows []string
 	switch {
 	case s.loading:
-		rows = append(rows, center(stAccent.Render(spinner(a.frame/2))+" "+stSub.Render("Açık müzik kataloğu sorgulanıyor…"), cw))
+		rows = loadingState(a.frame, "Müzik kataloğu sorgulanıyor…", "AnimeThemes OP/ED kayıtları çekiliyor", iw, ih)
 	case s.err != nil:
-		rows = append(rows, center(stErr.Render("✗ "+s.err.Error()), cw))
+		rows = errorState("OST listesi alınamadı", shortErr(s.err), "esc", iw, ih)
 	case len(s.songs) == 0:
-		rows = append(rows, center(stMuted.Render("Bu seri için OP/ED müzik kaydı bulunamadı."), cw))
+		rows = emptyState("Müzik kaydı bulunamadı", "Bu seri için OP/ED müzik kaydı bulunamadı.", iw, ih)
 	default:
-		s.off = scroll(s.cur, s.off, bodyH, len(s.songs))
-		for i := s.off; i < len(s.songs) && len(rows) < bodyH; i++ {
+		s.off = scroll(s.cur, s.off, ih, len(s.songs))
+		for i := s.off; i < len(s.songs) && len(rows) < ih; i++ {
 			t := s.songs[i]
 			sel := i == s.cur
 			bg, bar := "", sp("  ", cText)
@@ -264,15 +276,19 @@ func (s *ostScreen) view(a *App, w, h int) string {
 				}
 				right += "Böl. " + t.Episodes
 			}
-			rows = append(rows, row(cw, bg,
+			rows = append(rows, row(iw, bg,
 				[]span{bar, sp(fmt.Sprintf("%-5s ", t.Slug), sc), span{t: t.Title, c: cText, bold: sel}},
 				[]span{sp(right+" ", cMuted)},
 			))
 		}
 	}
-	var out []string
-	out = append(out, head...)
-	for _, r := range block(rows, cw, bodyH) {
+	tag := ""
+	if len(s.songs) > 0 {
+		tag = fmt.Sprintf("%d parça", len(s.songs))
+	}
+	box := panel("parçalar", rows, cw, boxH, true, cSky, tag)
+	out := append([]string{}, head...)
+	for _, r := range box {
 		out = append(out, center(r, w))
 	}
 	return strings.Join(block(out, w, h), "\n")
@@ -361,16 +377,18 @@ func (s *bookmarksScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *bookmarksScreen) view(a *App, w, h int) string {
-	cw := min(88, w-4)
+	cw := min(92, w-kitPad*2)
 	bms := s.list(a)
 	head := pageHeadCol("Sahne Yer İmleri", s.an.Title+" · mpv içinde Shift+B / Ctrl+B ile kaydedilen anlar", "", cw, w, h)
-	bodyH := max(6, h-len(head)-2)
+	boxH := max(6, h-len(head))
+	iw := cw - 4
+	ih := boxH - 2
 	var rows []string
 	if len(bms) == 0 {
-		rows = append(rows, center(stMuted.Render("Henüz sahne yer imi yok. İzlerken oynatıcıda Shift+B tuşuna basın."), cw))
+		rows = emptyState("Henüz sahne yer imi yok", "İzlerken oynatıcıda Shift+B tuşuna basarak sahne kaydedebilirsiniz.", iw, ih)
 	} else {
-		s.off = scroll(s.cur, s.off, bodyH, len(bms))
-		for i := s.off; i < len(bms) && len(rows) < bodyH; i++ {
+		s.off = scroll(s.cur, s.off, ih, len(bms))
+		for i := s.off; i < len(bms) && len(rows) < ih; i++ {
 			bm := bms[i]
 			sel := i == s.cur
 			bg, bar := "", sp("  ", cText)
@@ -381,15 +399,19 @@ func (s *bookmarksScreen) view(a *App, w, h int) string {
 			if note == "" {
 				note = "Kaydedilen sahne"
 			}
-			rows = append(rows, row(cw, bg,
+			rows = append(rows, row(iw, bg,
 				[]span{bar, sp(fmt.Sprintf("S%d·B%d  ", bm.Season, bm.Episode), cAccent2), sp(clock(bm.Pos)+"  ", cWarn), span{t: note, c: cText, bold: sel}},
 				[]span{sp(agoLong(bm.CreatedAt)+" ", cMuted)},
 			))
 		}
 	}
-	var out []string
-	out = append(out, head...)
-	for _, r := range block(rows, cw, bodyH) {
+	tag := ""
+	if len(bms) > 0 {
+		tag = fmt.Sprintf("%d kayıt", len(bms))
+	}
+	box := panel("yer imleri", rows, cw, boxH, true, cWarn, tag)
+	out := append([]string{}, head...)
+	for _, r := range box {
 		out = append(out, center(r, w))
 	}
 	return strings.Join(block(out, w, h), "\n")

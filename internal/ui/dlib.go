@@ -166,9 +166,7 @@ func (d *downloads) libKey(a *App, k tea.KeyMsg) (tea.Cmd, bool) {
 func (d *downloads) libView(a *App, w, h int) []string {
 	shows := offlineShelf(a)
 	if len(shows) == 0 {
-		return []string{"", center(stSub.Render("İndirilmiş bir şey yok."), w), "",
-			center(stMuted.Render("Bölüm listesinde d ile indir; burada kapaklarıyla birikir ve internetsiz izlenir."), w),
-			center(stMuted.Render("v: indirme sırası"), w)}
+		return emptyStateAction(ic("library"), "İndirilmiş bir şey yok", "Bölüm listesinde d ile indir; burada kapaklarıyla birikir ve internetsiz izlenir.", "v", "indirme kuyruğu", w, h)
 	}
 	if d.openShow != "" {
 		for _, s := range shows {

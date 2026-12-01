@@ -142,46 +142,51 @@ func (s *aniListScreen) update(a *App, msg tea.Msg) tea.Cmd {
 }
 
 func (s *aniListScreen) view(a *App, w, h int) string {
-	cw := min(78, w-4)
-	head := pageHeadCol("AniList", "Kitaplık, puan, bölüm ilerlemesi ve özel listeleri iki yönlü eşitle", "", cw, w, h)
-	var body []string
+	cw := min(88, w-kitPad*2)
+	out := pageHeadCol("AniList", "Kitaplık, puan, bölüm ilerlemesi ve özel listeleri iki yönlü eşitle", "", cw, w, h)
+	iw := cw - 4
+
+	var statusRows []string
 	if a.al != nil && a.al.Connected() {
 		var st anilist.SyncStatus
 		if a.alsync != nil {
 			st = a.alsync.Status()
 		}
-		line := stOK.Render("● bağlı  ·  ") + stBold.Render(a.al.User())
+		val := fg(cOK).Bold(true).Render("● bağlı") + stMuted.Render("  ·  ") + stBold.Render(a.al.User())
 		if st.Busy {
-			line += stAccent.Render("   " + spinner(a.frame/2) + " eşitleniyor…")
-		} else if !st.LastSync.IsZero() {
-			line += stMuted.Render(fmt.Sprintf("   · %d anime · %s", st.Count, agoLong(st.LastSync)))
+			val += "  " + stAccent.Render(spinner(a.frame/2)+" eşitleniyor…")
 		}
-		body = append(body, line, "")
+		statusRows = append(statusRows, kvRow("Hesap", val, 16, iw))
+		if !st.LastSync.IsZero() {
+			statusRows = append(statusRows, kvRow("Son eşitleme", fmt.Sprintf("%d anime · %s", st.Count, agoLong(st.LastSync)), 16, iw))
+		}
+		statusRows = append(statusRows, "", keycap("ctrl+s")+" "+stSub.Render("şimdi eşitle")+"   "+keycap("ctrl+x")+" "+stMuted.Render("bağlantıyı kes"))
 	} else {
-		body = append(body, stMuted.Render("○ bağlı değil"), "")
+		statusRows = append(statusRows, kvRow("Hesap", stMuted.Render("○ bağlı değil"), 16, iw))
+	}
+	for _, l := range panel("hesap durumu", statusRows, cw, len(statusRows)+2, a.al != nil && a.al.Connected(), cSky) {
+		out = append(out, center(l, w))
 	}
 
-	body = append(body,
-		stBold.Render("Tek seferlik kurulum"),
-		stSub.Render("1. anilist.co/settings/developer sayfasında 'Create New Client' seçeneğini açın (ctrl+y)."),
-		stSub.Render("2. Redirect URL alanına şu adresi girin:  ")+stAccent.Render(anilist.CallbackURL),
-		stSub.Render("3. Oluşan Client ID'yi aşağıya yapıştırıp enter tuşuna basın (veya erişim jetonu girin)."),
-		"",
-	)
-	body = append(body, s.in.view(cw-2, !s.waiting, a.frame)...)
+	steps := []string{
+		stBold.Render("1") + stSub.Render("  anilist.co/settings/developer → ") + stBold.Render("Create New Client") + stMuted.Render("  (ctrl+y)"),
+		stBold.Render("2") + stSub.Render("  Redirect URL:  ") + stAccent.Render(anilist.CallbackURL),
+		stBold.Render("3") + stSub.Render("  Client ID veya erişim jetonunu aşağıya yapıştırıp ") + keycap("enter") + stSub.Render(" basın."),
+	}
+	out = append(out, "")
+	for _, l := range panel("kurulum", steps, cw, len(steps)+2, !(a.al != nil && a.al.Connected()), cAccent) {
+		out = append(out, center(l, w))
+	}
+	out = append(out, "")
+	for _, l := range s.in.view(min(72, cw), !s.waiting, a.frame) {
+		out = append(out, center(l, w))
+	}
 	if s.waiting {
-		body = append(body, "", stAccent.Render(spinner(a.frame/2))+" "+stSub.Render("tarayıcıda AniList onayı bekleniyor…"))
+		out = append(out, "", center(stAccent.Render(spinner(a.frame/2))+" "+stSub.Render("tarayıcıda AniList onayı bekleniyor…"), w))
 	}
 	if s.err != "" {
-		body = append(body, "", stErr.Render("✗ "+truncate(s.err, cw-4)))
+		out = append(out, "", center(stErr.Render("✗ "+truncate(s.err, cw-4)), w))
 	}
-	body = append(body, "",
-		stMuted.Render("Not: AniList erişim jetonu yalnızca yerel anilist.json dosyasında saklanır, yedeklere eklenmez."),
-	)
-	var lines []string
-	for _, l := range body {
-		lines = append(lines, center(fit(l, cw), w))
-	}
-	out := append(head, block(lines, w, max(4, h-len(head)))...)
-	return strings.Join(out, "\n")
+	out = append(out, "", center(stMuted.Render("Not: AniList erişim jetonu yalnızca yerel anilist.json dosyasında saklanır, yedeklere eklenmez."), w))
+	return strings.Join(block(out, w, h), "\n")
 }

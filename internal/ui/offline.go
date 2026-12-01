@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -141,23 +142,22 @@ func (o *offlineScreen) update(a *App, msg tea.Msg) tea.Cmd {
 
 func (o *offlineScreen) view(a *App, w, h int) string {
 	o.dl.queue = false
-	pad := 2
+	pad := kitPad
 	inner := w - pad*2
-	banner := pill("ÇEVRİMDIŞI", cWarn) + "  " + stSub.Render("İnternet bağlantısı yok — indirilen bölümleri izleyebilirsiniz.") +
-		stMuted.Render("  Bağlantı geldiğinde ana sayfa otomatik açılır.")
+	out := pageHeadIn("Çevrimdışı", "İnternet bağlantısı yok — indirilen bölümleri izleyebilirsiniz", pill("ÇEVRİMDIŞI", cWarn), inner, h)
+	bodyH := max(5, h-len(out))
 	shows := offlineShelf(a)
-	var out []string
-	out = append(out, "", strings.Repeat(" ", pad)+truncate(banner, inner), "")
-	bodyH := h - len(out)
 	var body []string
 	if len(shows) == 0 {
-		body = []string{"", center(stSub.Render("İndirilmiş bir şey yok."), inner-4), "",
-			center(stMuted.Render("İnternet varken bölüm listesinde d ile indirdiklerin burada internetsiz izlenir."), inner-4)}
+		body = emptyStateAction(ic("library"), "İndirilmiş bir şey yok", "İnternet varken bölüm listesinde d ile indirdikleriniz burada internetsiz izlenir.", "r", "bağlantıyı dene", inner-4, bodyH-2)
 	} else {
 		body = o.dl.libView(a, inner-4, bodyH-2)
 	}
-	for _, l := range panel(ic("library")+" indirdiklerin", body, inner, bodyH, true, cAccent, "") {
-		out = append(out, strings.Repeat(" ", pad)+l)
+	for _, l := range panel(ic("library")+" indirdiklerin", body, inner, bodyH, true, cAccent, fmt.Sprintf("%d anime", len(shows))) {
+		out = append(out, l)
 	}
-	return strings.Join(out, "\n")
+	for i := range out {
+		out[i] = strings.Repeat(" ", pad) + fit(out[i], inner)
+	}
+	return strings.Join(block(out, w, h), "\n")
 }
