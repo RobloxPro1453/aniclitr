@@ -64,7 +64,7 @@ func TestMpvQuickMenuASSAndPick(t *testing.T) {
 	}
 	p.onMpvAction(a, "aniclitr-menu-back")
 
-	// Enter sub-menu 4 (Playback) -> adjust volume & sleep
+	// Enter sub-menu 4 (Playback) -> adjust volume & audio profile
 	p.onMpvAction(a, "aniclitr-menu-num:4")
 	if p.qmenu.page != menuPlayback {
 		t.Fatalf("expected menuPlayback, got %v", p.qmenu.page)
@@ -75,8 +75,8 @@ func TestMpvQuickMenuASSAndPick(t *testing.T) {
 		t.Fatalf("expected volume 95 after menu-left, got %d", p.volume)
 	}
 	p.onMpvAction(a, "aniclitr-menu-num:3")
-	if !a.sleep.active() {
-		t.Fatalf("expected sleep timer active")
+	if a.cfg.AudioProfile == "" || a.cfg.AudioProfile == "referans" {
+		t.Fatalf("expected audio profile cycle, got %q", a.cfg.AudioProfile)
 	}
 
 	// Back to root, then Esc on root closes completely

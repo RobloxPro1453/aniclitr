@@ -25,7 +25,7 @@ import (
 func TestScreenSweep(t *testing.T) {
 	sizes := [][2]int{{80, 24}, {100, 30}, {140, 40}, {200, 56}}
 	dir := os.Getenv("ANICLITR_SWEEP_DIR")
-	for _, mode := range []string{"", "yeni"} { // classic and Nova
+	for _, mode := range []string{"yeni"} { // unified Nova interface
 		for _, sz := range sizes {
 			w, h := sz[0], sz[1]
 			a := showcaseApp(t, w, h)
@@ -111,20 +111,6 @@ func TestScreenSweep(t *testing.T) {
 					p := newPlaying(an, eps[4], eps, "HakaiRyuu", "Tau Video", st, st.Qualities[0])
 					p.started, p.pos, p.dur = true, 600, 1420
 					return p
-				},
-				"wrapped": func() screen {
-					ws := newWrappedScreen(a)
-					ws.slideAt = time.Now().Add(-2 * time.Second)
-					return ws
-				},
-				"wrapped_persona": func() screen {
-					ws := newWrappedScreen(a)
-					ws.slide = 4
-					ws.slideAt = time.Now().Add(-2 * time.Second)
-					return ws
-				},
-				"party": func() screen {
-					return newPartyScreen()
 				},
 				"franchise": func() screen {
 					fs := newFranchiseScreen(an)

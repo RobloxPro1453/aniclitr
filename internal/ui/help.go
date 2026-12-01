@@ -72,17 +72,15 @@ func (a *App) helpBox() []string {
 			{"ctrl+z", "son silmeyi geri al"}, {"ctrl+l", "ekranı baştan çiz"}, {"F1", "işlemler / yardım"}, {"ctrl+c", "çık"},
 		}},
 		{"oynatırken (mpv'de de)", [][2]string{
-			{"m · Tab", "hızlı dropdown menü (1080p/2K/4K, uyku, hız)"},
+			{"m · Tab", "hızlı dropdown menü (1080p/2K/4K, hız, ses)"},
 			{"Alt+4", "1080p/2K/4K hızlı menüyü aç"},
 			{"n / b", "sonraki / önceki bölüm"},
 			{"y", "altyazı seçici (mpv içi OSD)"},
 			{"z / x · Z / X", "altyazı senkronu (±0,1s / ±0,5s)"},
-			{"Alt+s · T", "uyku zamanlayıcısı"},
-			{"P", "birlikte izle (Watch Party)"},
 			{"space · ← →", "duraklat · 10 sn sar"},
 		}},
 		{"kitaplık", [][2]string{
-			{"a", "durum · puan · listeler (her ekranda)"}, {"1-9 · 0", "puan (0 = 10)"}, {"v", "liste / poster duvarı"}, {"i · W", "istatistikler · Anime Özeti (Wrapped)"},
+			{"a", "durum · puan · listeler (her ekranda)"}, {"1-9 · 0", "puan (0 = 10)"}, {"v", "liste / poster duvarı"}, {"i", "istatistikler ve ısı haritası"},
 		}},
 	}
 	colW := 46

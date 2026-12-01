@@ -65,11 +65,10 @@ func TestActionsRunTheChosenKey(t *testing.T) {
 // back one step at a time.
 func TestDiscoverSteps(t *testing.T) {
 	a := showcaseApp(t, 140, 40)
-	a.cfg.UI = "klasik"
 	d := newDiscover()
 	d.schedOK = true
 	a.stack = append(a.stack, d)
-	if !d.menu || !strings.Contains(ansi.Strip(a.View()), "Bir bölüm seç") {
+	if !d.menu || !strings.Contains(ansi.Strip(a.View()), "KEŞFET") {
 		t.Fatal("keşfet should open on its section menu")
 	}
 	a.Update(key("down"))

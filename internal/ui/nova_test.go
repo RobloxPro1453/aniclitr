@@ -26,18 +26,16 @@ func novaApp(t *testing.T) *App {
 	return a
 }
 
-// Nova is the default since v1.0.0; classic stays cleanly selectable via cfg.UI="klasik".
-func TestNovaIsDefaultAndClassicSelectable(t *testing.T) {
+// Nova is the single unified interface of aniclitr.
+func TestNovaIsUnifiedDefault(t *testing.T) {
 	a := testApp(t, Graphics{})
 	a.notify("merhaba", "ok")
 	if !a.nova() || len(a.cards) == 0 {
-		t.Fatal("Nova must be the default interface")
+		t.Fatal("Nova must be the unified interface")
 	}
 	a.cfg.UI = "klasik"
-	a.cards = nil
-	a.notify("klasik", "ok")
-	if a.nova() || len(a.cards) != 0 {
-		t.Fatal("setting ui=klasik must restore the classic interface")
+	if !a.nova() {
+		t.Fatal("legacy ui=klasik config value must gracefully use unified Nova")
 	}
 }
 

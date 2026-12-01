@@ -20,7 +20,7 @@ const (
 	menuRes              // Category 1: Real non-AI Resolution Upscaling (AMD FSR 1.0)
 	menuQuality          // Category 2: Anime4K v4 CNN Restoration + GPU Frame-Gen
 	menuSubs             // Subtitle sync + AniSub launcher
-	menuPlayback         // Volume, Speed, Sleep Timer
+	menuPlayback         // Volume, Speed, Audio Studio, Clip & Bookmarks
 )
 
 // mpvMenuState drives the hierarchical, architectural "Tokyo Studio" in-mpv console
@@ -125,20 +125,6 @@ func (p *playing) stepVolume(a *App, delta int) tea.Cmd {
 	return nil
 }
 
-func (p *playing) stepSleep(a *App, dir int) tea.Cmd {
-	var lbl string
-	if dir < 0 {
-		for i := 0; i < 5; i++ {
-			lbl = a.sleep.cycle()
-		}
-	} else {
-		lbl = a.sleep.cycle()
-	}
-	a.notify("Uyku zamanlayıcısı: "+lbl, "ok")
-	p.syncQuickMenu(a)
-	return nil
-}
-
 var audioProfileCycle = []string{"referans", "gece", "kulaklık"}
 
 func (p *playing) stepAudioProfile(a *App, dir int) tea.Cmd {
@@ -198,7 +184,7 @@ func (p *playing) menuRowCount() int {
 	case menuSubs:
 		return 6 // AniSub aç, Senkron ±0.1s, Sıfırla, Oto-Hizala, Tipografi Boyut, Tipografi Konum
 	case menuPlayback:
-		return 6 // Ses, Ses Stüdyosu, Hız, Uyku, Sahne Yer İmi, Klip 10sn
+		return 5 // Ses, Hız, Ses Stüdyosu, Sahne Yer İmi, Klip 10sn
 	default:
 		return 5 // Root: Çözünürlük, Kalite & Akıcılık, Altyazı, Ses & Oynatma, Bölüm
 	}
@@ -300,14 +286,12 @@ func (p *playing) pickQuickMenu(a *App, idx int) tea.Cmd {
 		case 1:
 			return p.stepSpeed(a, +1)
 		case 2:
-			return p.stepSleep(a, +1)
-		case 3:
 			return p.stepAudioProfile(a, +1)
-		case 4:
+		case 3:
 			p.closeQuickMenu()
 			cmd, _ := p.handleV2MpvAction(a, player.Event{Action: "aniclitr-bookmark", Pos: p.pos})
 			return cmd
-		case 5:
+		case 4:
 			p.closeQuickMenu()
 			cmd, _ := p.handleV2MpvAction(a, player.Event{Action: "aniclitr-clip", Pos: p.pos})
 			return cmd
@@ -375,8 +359,6 @@ func (p *playing) adjustQuickMenu(a *App, dir int) tea.Cmd {
 		case 1:
 			return p.stepSpeed(a, dir)
 		case 2:
-			return p.stepSleep(a, dir)
-		case 3:
 			return p.stepAudioProfile(a, dir)
 		}
 	}
@@ -545,10 +527,9 @@ func (p *playing) buildQuickMenuASS(a *App) string {
 		rows = []studioRow{
 			{idx: "01", label: "Ses Seviyesi", right: volTxt, active: p.muted || vol != 100, slider: true},
 			{idx: "02", label: "Oynatma Hızı", right: fmt.Sprintf("%.2g×", curSp), active: curSp != 1.0, slider: true},
-			{idx: "03", label: "Uyku Zamanlayıcısı", right: a.sleep.label(), active: a.sleep.active(), slider: true},
-			{idx: "04", label: "Ses Stüdyosu", right: player.AudioProfileLabel(a.cfg.AudioProfile), active: a.cfg.AudioProfile != "" && a.cfg.AudioProfile != "referans", slider: true},
-			{section: "SAHNE & KLİP STÜDYOSU", idx: "05", label: "Sahne Yer İmi Ekle", note: "Shift+B", right: clock(p.pos)},
-			{idx: "06", label: "Son 10 sn Klip Kaydet", note: "Alt+C · MP4", right: "kes"},
+			{idx: "03", label: "Ses Stüdyosu", right: player.AudioProfileLabel(a.cfg.AudioProfile), active: a.cfg.AudioProfile != "" && a.cfg.AudioProfile != "referans", slider: true},
+			{section: "SAHNE & KLİP STÜDYOSU", idx: "04", label: "Sahne Yer İmi Ekle", note: "Shift+B", right: clock(p.pos)},
+			{idx: "05", label: "Son 10 sn Klip Kaydet", note: "Alt+C · MP4", right: "kes"},
 		}
 		footHint = `{\1c&HF0F0F2&}↑↓{\1c&H84848E&} seç    {\1c&HF0F0F2&}←→{\1c&H84848E&} ayarla    {\1c&HF0F0F2&}Enter{\1c&H84848E&} değiştir    {\1c&HF0F0F2&}Esc{\1c&H84848E&} üst menü`
 	default:
@@ -562,7 +543,7 @@ func (p *playing) buildQuickMenuASS(a *App) string {
 			{idx: "01", label: "Çözünürlük (FSR)", right: shaders.ShortResLabel(curRes), active: curRes != shaders.ResOff, submenu: true},
 			{idx: "02", label: "Kalite & Akıcılık", right: qSummary, active: curEnh != shaders.Off || curFG != shaders.FGOff, submenu: true},
 			{idx: "03", label: "Altyazı & Senkron", right: player.FormatSubDelay(p.subDelay), active: math.Abs(p.subDelay) >= 0.05, submenu: true},
-			{idx: "04", label: "Ses & Oynatma", right: fmt.Sprintf("%s · %.2g×", volTxt, curSp), active: p.muted || curSp != 1.0 || a.sleep.active(), submenu: true},
+			{idx: "04", label: "Ses & Oynatma", right: fmt.Sprintf("%s · %.2g×", volTxt, curSp), active: p.muted || curSp != 1.0, submenu: true},
 			{idx: "05", label: "Bölüm Geçişi", right: "Önceki · Sonraki", slider: true},
 		}
 	}

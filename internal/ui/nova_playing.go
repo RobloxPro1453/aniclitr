@@ -96,14 +96,6 @@ func (p *playing) novaView(a *App, w, h int) string {
 	if pipe := (shaders.Pipeline{Res: a.cfg.UpscaleRes, Enhance: a.cfg.Anime4K, FrameGen: a.cfg.FrameGen}); shaders.SummaryBadge(pipe) != "Orijinal" {
 		chips = append(chips, fg(cAccent2).Background(colorOf(cSurface)).Bold(true).Render(" "+shaders.SummaryBadge(pipe)+" "))
 	}
-	if sp := a.sleep.shortPill(); sp != "" {
-		chips = append(chips, fg(cWarn).Background(colorOf(cSurface)).Bold(true).Render(" "+sp+" "))
-	}
-	if a.party != nil {
-		chips = append(chips, fg(cOK).Background(colorOf(cSurface)).Bold(true).Render(fmt.Sprintf(" ◈ oda · %d ", a.party.PeerCount())))
-	} else if a.relayParty != nil {
-		chips = append(chips, fg(cOK).Background(colorOf(cSurface)).Bold(true).Render(" ◈ oda · "+a.relayParty.Code()+" "))
-	}
 	if p.prefetched != nil {
 		chips = append(chips, fg(cOK).Background(colorOf(cSurface)).Render(" ⚡ sıradaki hazır "))
 	}

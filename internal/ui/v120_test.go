@@ -1,58 +1,13 @@
 package ui
 
 import (
-	"os"
-	"strings"
 	"testing"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
 	"aniclitr/internal/anilist"
 	"aniclitr/internal/source"
 )
-
-func TestSleepTimerLifecycle(t *testing.T) {
-	var st sleepTimer
-	if st.active() || st.shortPill() != "" {
-		t.Fatalf("new timer should be inactive")
-	}
-	// Cycle 1: this episode
-	if lbl := st.cycle(); !strings.Contains(lbl, "Bu bölüm") {
-		t.Fatalf("expected this-episode label, got %q", lbl)
-	}
-	stop, suspend := st.onEpisodeFinished()
-	if !stop || suspend || st.active() {
-		t.Fatalf("this-ep should stop without suspend and reset: stop=%v suspend=%v active=%v", stop, suspend, st.active())
-	}
-
-	// Cycle through to 2 episodes
-	st.cycle() // 1 ep
-	st.cycle() // 2 eps
-	stop, _ = st.onEpisodeFinished()
-	if stop || !st.active() || st.epsLeft != 1 {
-		t.Fatalf("2-ep first finish should keep playing with 1 left: stop=%v active=%v left=%d", stop, st.active(), st.epsLeft)
-	}
-	stop, _ = st.onEpisodeFinished()
-	if !stop || st.active() {
-		t.Fatalf("2-ep second finish should stop and clear")
-	}
-
-	// Time-based expiration
-	st.mode = sleep30Min
-	st.deadline = time.Now().Add(-time.Second)
-	if !st.expired() {
-		t.Fatalf("past deadline must be expired")
-	}
-
-	// Suspend PC mode
-	st.mode = sleepSuspendPC
-	st.epsLeft = 1
-	stop, suspend = st.onEpisodeFinished()
-	if !stop || !suspend || st.active() {
-		t.Fatalf("suspend mode should stop and request suspend: stop=%v suspend=%v", stop, suspend)
-	}
-}
 
 func TestSearchTitleRelevanceRanking(t *testing.T) {
 	r := newResults("another")
@@ -74,36 +29,6 @@ func TestSearchTitleRelevanceRanking(t *testing.T) {
 	}
 	if r.items[1].main.Title != "Another: The Other - Inga" {
 		t.Fatalf("prefix match should be ranked #2, got %q", r.items[1].main.Title)
-	}
-}
-
-func TestWrappedScreenSlidesAndExport(t *testing.T) {
-	t.Setenv("ANICLITR_HOME", t.TempDir())
-	a := showcaseApp(t, 120, 36)
-	ws := newWrappedScreen(a)
-	a.stack = append(a.stack, ws)
-
-	// Jump through all 6 slides and verify rendering
-	for i := 0; i < wrappedSlideCount; i++ {
-		ws.gotoSlide(a, i)
-		ws.slideAt = time.Now().Add(-2 * time.Second)
-		if ws.animating(a) {
-			t.Fatalf("slide %d should stop animating after 950ms", i)
-		}
-		v := ws.view(a, 120, 33)
-		if strings.TrimSpace(v) == "" {
-			t.Fatalf("slide %d rendered empty", i)
-		}
-	}
-
-	// Export PNG card via key 'e'
-	ws.update(a, tea.KeyMsg{Type: tea.KeyRunes, Runes: []rune{'e'}})
-	if ws.exported == "" {
-		t.Fatalf("expected exported PNG path after pressing e")
-	}
-	st, err := os.Stat(ws.exported)
-	if err != nil || st.Size() < 1000 {
-		t.Fatalf("exported PNG missing or too small: err=%v", err)
 	}
 }
 

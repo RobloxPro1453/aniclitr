@@ -34,7 +34,6 @@ import (
 	"aniclitr/internal/tty"
 	"aniclitr/internal/ui"
 	"aniclitr/internal/update"
-	"aniclitr/internal/wrapped"
 )
 
 // version is bumped on release; CI release builds also stamp it
@@ -47,7 +46,6 @@ func main() {
 	var initialQuery string
 	var initialEp int
 	var initialDLRange string
-	var initialWrapped bool
 	if len(os.Args) > 1 {
 		switch os.Args[1] {
 		case "doctor":
@@ -161,31 +159,6 @@ func main() {
 				os.Exit(1)
 			}
 			return
-		case "ozet", "özet", "wrapped":
-			exportPNG := false
-			outPath := ""
-			for i := 2; i < len(os.Args); i++ {
-				if os.Args[i] == "--png" || os.Args[i] == "-p" {
-					exportPNG = true
-					if i+1 < len(os.Args) && !strings.HasPrefix(os.Args[i+1], "-") {
-						outPath = os.Args[i+1]
-						i++
-					}
-				}
-			}
-			if exportPNG {
-				rep := wrapped.Build(store.Open(), store.OpenLibrary(), time.Now())
-				p, err := wrapped.ExportPNG(rep, outPath)
-				if err != nil {
-					fmt.Fprintln(os.Stderr, "özet kartı hatası:", err)
-					os.Exit(1)
-				}
-				fmt.Printf("✦ %s (%s)\n", rep.Archetype, rep.Tagline)
-				fmt.Printf("  %.1f saat · %d bölüm · %d seri\n", rep.TotalHours, rep.TotalEpisodes, rep.TotalSeries)
-				fmt.Printf("✓ PNG özet kartı kaydedildi: %s\n", p)
-				return
-			}
-			initialWrapped = true
 		case "kur", "setup", "tools":
 			os.Exit(runInstallTools())
 		case "lab":
@@ -201,7 +174,6 @@ aniclitr ara <ad>                 kaynaklarda hızlı CLI araması yap
 aniclitr izle <ad> [bölüm]        doğrudan ilgili animeyi ara ve aç
 aniclitr indir <ad> [aralık]      doğrudan indirme için animeyi ara (örn: 1-12)
 aniclitr torrent <ad> [--magnet]  Nyaa.si torrent ara (--magnet N: magnet yazdır)
-aniclitr ozet [--png [dosya]]     canlı animasyonlu Anime Özeti (--png: paylaşım kartı)
 aniclitr kur                      eksik yardımcı araçları (mpv/yt-dlp/aria2c/ffmpeg) kur
 aniclitr yedekle [dosya.json]     ayar, geçmiş ve kitaplığı tek dosyaya yedekle
 aniclitr geri-yukle <dosya>       yedekten güvenli geri yükle (ön-yedek alır)
@@ -253,8 +225,6 @@ aniclitr --version                sürüm`)
 	switch {
 	case initialURL != "":
 		app.SetInitialURL(initialURL)
-	case initialWrapped:
-		app.SetInitialWrapped()
 	case initialContinue:
 		app.SetInitialContinue()
 	case initialDLRange != "":

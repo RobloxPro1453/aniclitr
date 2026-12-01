@@ -33,7 +33,6 @@ import (
 	"aniclitr/internal/source"
 	"aniclitr/internal/store"
 	"aniclitr/internal/tools"
-	"aniclitr/internal/watchparty"
 )
 
 // screen is one level of the navigation stack.
@@ -103,11 +102,6 @@ type urlOpenMsg struct {
 	ep      *source.Episode
 	handled bool
 	err     error
-}
-
-type partyEvMsg struct {
-	ev watchparty.Event
-	ok bool
 }
 
 type toolsDoneMsg struct {
@@ -208,10 +202,6 @@ type App struct {
 	alErr      string
 	rpc        *discord.Client
 	keys       config.KeyMap
-	sleep       sleepTimer
-	party       *watchparty.Room
-	relayParty  *watchparty.RelayRoom
-	chatVisible bool
 	local       *localmedia.Index
 	preload     *router.PreloadCache
 	toolsBusy   bool
@@ -259,7 +249,6 @@ type App struct {
 	initQuery    string
 	initEp       int
 	initDLRange  string
-	initWrapped  bool
 	forward      []screen // screen history for alt+left / alt+right
 
 	// screensaver
@@ -358,8 +347,6 @@ func (a *App) Init() tea.Cmd {
 	}
 	if a.initURL != "" {
 		cmds = append(cmds, a.openURL(a.initURL))
-	} else if a.initWrapped {
-		cmds = append(cmds, a.push(newWrappedScreen(a)))
 	} else if a.initContinue {
 		if recent := a.continueEntries(); len(recent) > 0 {
 			cmds = append(cmds, continueEntry(a, recent[0]))
@@ -400,11 +387,6 @@ func (a *App) SetInitialDownload(query, epRange string) {
 	a.initDLRange = strings.TrimSpace(epRange)
 }
 
-// SetInitialWrapped opens the animated Wrapped summary immediately on startup.
-func (a *App) SetInitialWrapped() {
-	a.initWrapped = true
-}
-
 func (a *App) libTitles() []string {
 	items := a.lib.All()
 	out := make([]string, 0, len(items))
@@ -423,17 +405,6 @@ func (a *App) organizeLooseDownloads() tea.Cmd {
 			return toastMsg{text: fmt.Sprintf("✓ %d dağınık video otomatik klasörlendi (ctrl+d)", n), kind: "ok"}
 		}
 		return nil
-	})
-}
-
-func (a *App) waitParty() tea.Cmd {
-	r := a.party
-	if r == nil {
-		return nil
-	}
-	return guard("oda", func() tea.Msg {
-		ev, ok := <-r.Events
-		return partyEvMsg{ev: ev, ok: ok}
 	})
 }
 
@@ -615,26 +586,10 @@ func (a *App) browseDiscordActivity() (string, discord.Activity, bool) {
 			LargeText:  "aniclitr",
 			Start:      a.rpcBootAt,
 		}, true
-	case *wrappedScreen:
-		return "wrapped", discord.Activity{
-			Details:    "aniclitr",
-			State:      "Anime Özetine bakıyor",
-			LargeImage: discord.DefaultIconURL,
-			LargeText:  "aniclitr",
-			Start:      a.rpcBootAt,
-		}, true
 	case *settings:
 		return "settings", discord.Activity{
 			Details:    "aniclitr",
 			State:      "Ayarları düzenliyor",
-			LargeImage: discord.DefaultIconURL,
-			LargeText:  "aniclitr",
-			Start:      a.rpcBootAt,
-		}, true
-	case *partyScreen:
-		return "party", discord.Activity{
-			Details:    "aniclitr",
-			State:      "Birlikte İzle odasında",
 			LargeImage: discord.DefaultIconURL,
 			LargeText:  "aniclitr",
 			Start:      a.rpcBootAt,
@@ -1138,12 +1093,6 @@ func (a *App) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 					ts.closeStream()
 				}
 			}
-			if a.party != nil {
-				a.party.Close()
-			}
-			if a.relayParty != nil {
-				a.relayParty.Close()
-			}
 			if a.rpc != nil {
 				a.rpc.Close()
 			}
@@ -1306,41 +1255,6 @@ func (a *App) Update(msg tea.Msg) (model tea.Model, cmd tea.Cmd) {
 	case aniListMsg:
 		a.onAniList()
 		cmds = append(cmds, a.waitAniList())
-	case partyEvMsg:
-		if m.ok {
-			switch m.ev.Kind {
-			case "join":
-				a.notify(fmt.Sprintf("◈ %s odaya katıldı (%d kişi)", m.ev.Nick, m.ev.Peers), "ok")
-			case "leave":
-				a.notify(fmt.Sprintf("◈ %s odadan ayrıldı (%d kişi)", m.ev.Nick, m.ev.Peers), "warn")
-			case "closed":
-				a.party = nil
-				a.notify("◈ birlikte izleme odası kapandı", "warn")
-			}
-			if a.party != nil {
-				cmds = append(cmds, a.waitParty())
-			}
-			cmds = append(cmds, a.tick())
-		}
-	case relayEvMsg:
-		if m.ok {
-			switch m.ev.Kind {
-			case "join":
-				a.notify(fmt.Sprintf("◈ %s odaya katıldı", m.ev.Nick), "ok")
-			case "leave":
-				a.notify(fmt.Sprintf("◈ %s odadan ayrıldı", m.ev.Nick), "warn")
-			case "chat":
-				a.notify(fmt.Sprintf("💬 %s: %s", m.ev.Nick, m.ev.Text), "ok")
-			case "reaction":
-				a.notify(fmt.Sprintf("%s %s", m.ev.Reaction, m.ev.Nick), "ok")
-			case "closed":
-				a.relayParty = nil
-			}
-			if a.relayParty != nil {
-				cmds = append(cmds, a.waitRelayParty())
-			}
-			cmds = append(cmds, a.tick())
-		}
 	case localScanMsg:
 		if m.count > 0 {
 			logx.Infof("yerel hibrit kütüphane: %d dosya indekslendi", m.count)

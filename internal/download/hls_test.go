@@ -2,6 +2,7 @@ package download
 
 import (
 	"bytes"
+	"context"
 	"crypto/aes"
 	"crypto/cipher"
 	"fmt"
@@ -9,9 +10,9 @@ import (
 	"net/http/httptest"
 	"net/url"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
-	"time"
 
 	"aniclitr/internal/source"
 )
@@ -29,12 +30,10 @@ func encryptSeg(t *testing.T, plain, key, iv []byte) []byte {
 }
 
 // A master with a 1080p and a 480p rendition; 480p is AES-128 encrypted with
-// sequence-number IVs. Phone mode must fetch 480p (wanted quality), decrypt
+// sequence-number IVs. nativeHLS must fetch 480p (wanted quality), decrypt
 // every segment and join them in order into a .ts file.
-func TestPhoneHLSDownloadDecryptsAndJoins(t *testing.T) {
+func TestNativeHLSDownloadDecryptsAndJoins(t *testing.T) {
 	t.Setenv("ANICLITR_HOME", t.TempDir())
-	PhoneMode = true
-	defer func() { PhoneMode = false }()
 	key := []byte("0123456789abcdef")
 	const n = 9
 	segs := make([][]byte, n)
@@ -75,33 +74,25 @@ func TestPhoneHLSDownloadDecryptsAndJoins(t *testing.T) {
 	m := Open(t.TempDir())
 	st := &source.Stream{Referer: "https://site/", Qualities: []source.Quality{{Label: "auto", URL: srv.URL + "/master.m3u8"}}}
 	q := st.Qualities[0]
-	j, _ := m.Add(Request{Anime: source.Anime{Source: "t", ID: "1", Title: "Deneme"}, Ep: source.Episode{Season: 1, Number: 2}, PrefQual: "480p", Stream: st, Quality: &q})
-	deadline := time.Now().Add(15 * time.Second)
-	for time.Now().Before(deadline) {
-		if x, ok := m.Local(j.Key(), 1, 2); ok {
-			if !strings.HasSuffix(x.Path, ".ts") {
-				t.Fatalf("MPEG-TS segments should be saved as .ts: %s", x.Path)
-			}
-			b, _ := os.ReadFile(x.Path)
-			if !bytes.Equal(b, want) {
-				t.Fatalf("content mismatch: got %d bytes want %d", len(b), len(want))
-			}
-			if _, err := os.Stat(x.Path + ".parca"); !os.IsNotExist(err) {
-				t.Fatal("segment folder should be removed")
-			}
-			if !sawReferer {
-				t.Fatal("the host's Referer must be sent")
-			}
-			return
-		}
-		for _, x := range m.Jobs() {
-			if x.State == Failed {
-				t.Fatalf("failed: %s", x.Err)
-			}
-		}
-		time.Sleep(50 * time.Millisecond)
+	j := &Job{ID: 1, Source: "t", AnimeID: "1", Title: "Deneme", Season: 1, Episode: 2, prefQual: "480p", State: Running}
+	outPath := filepath.Join(t.TempDir(), "deneme.mp4")
+	finalPath, err := m.nativeHLS(context.Background(), j, st, q, outPath)
+	if err != nil {
+		t.Fatalf("nativeHLS failed: %v", err)
 	}
-	t.Fatalf("not finished: %+v", m.Jobs())
+	if !strings.HasSuffix(finalPath, ".ts") {
+		t.Fatalf("MPEG-TS segments should be saved as .ts: %s", finalPath)
+	}
+	b, _ := os.ReadFile(finalPath)
+	if !bytes.Equal(b, want) {
+		t.Fatalf("content mismatch: got %d bytes want %d", len(b), len(want))
+	}
+	if _, err := os.Stat(finalPath + ".parca"); !os.IsNotExist(err) {
+		t.Fatal("segment folder should be removed")
+	}
+	if !sawReferer {
+		t.Fatal("the host's Referer must be sent")
+	}
 }
 
 func TestPickVariantRefusesSplitAudio(t *testing.T) {
@@ -113,15 +104,5 @@ func TestPickVariantRefusesSplitAudio(t *testing.T) {
 	mixed := split + "#EXT-X-STREAM-INF:BANDWIDTH=2,RESOLUTION=640x360\nmuxed.m3u8\n"
 	if u, err := pickVariant(base, mixed, 0); err != nil || u != "https://h/muxed.m3u8" {
 		t.Fatalf("muxed fallback: %q %v", u, err)
-	}
-}
-
-func TestPhoneQualitySkipsPages(t *testing.T) {
-	st := &source.Stream{Qualities: []source.Quality{{URL: "p", Page: true, Height: 1080}, {URL: "d", Height: 720}}}
-	if q, ok := phoneQuality(st, "best"); !ok || q.URL != "d" {
-		t.Fatalf("got %+v %v", q, ok)
-	}
-	if _, ok := phoneQuality(&source.Stream{Qualities: []source.Quality{{URL: "p", Page: true}}}, ""); ok {
-		t.Fatal("pages only must fail")
 	}
 }

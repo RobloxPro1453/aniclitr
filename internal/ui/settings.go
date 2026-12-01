@@ -172,17 +172,6 @@ func newSettings() *settings {
 				playSound(a, sndSelect)
 			},
 		},
-		cycle("Arayüz", "yeni (varsayılan): Nova arayüzü; üst çubukta indirme dalgası, 3 sütunlu Keşfet, tuş kapakları ve renkli bildirimler. klasik: sade metin tabanlı yedek görünüm.",
-			[]string{"yeni", "klasik"}, func(a *App) *string {
-				if a.cfg.UI == "" {
-					a.cfg.UI = "yeni"
-				}
-				return &a.cfg.UI
-			}, func(a *App) {
-				if a.cfg.UI == "yeni" {
-					a.cfg.UI = "" // the default stays out of config.json
-				}
-			}),
 		setting{
 			label: "Tema", desc: "ctrl+t canlı önizlemeli tema seçiciyi açar. Özel temalar %APPDATA%\\aniclitr\\themes\\*.json dosyası olarak eklenebilir.",
 			value: func(a *App) string { return a.themeName },

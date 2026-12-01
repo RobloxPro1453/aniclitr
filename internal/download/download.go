@@ -679,19 +679,12 @@ func (m *Manager) do(ctx context.Context, j *Job) error {
 			_ = os.WriteFile(filepath.Join(dir, name+suffix+subExt(s.URL)), b, 0o644)
 		}
 	}
-	if PhoneMode {
-		if q.Page {
-			return errors.New("bu bağlantı telefonda indirilemiyor")
-		}
-		if hls || q.HLSBandwidth > 0 || isPlaylist(ctx, st, q) {
-			_, err := m.nativeHLS(ctx, j, st, q, path)
-			return err
-		}
-		return m.native(ctx, j, st, q, path)
-	}
 	switch {
-	case hls:
+	case hls && have("yt-dlp"):
 		return m.ytdlp(ctx, j, st, q, path)
+	case hls:
+		_, err := m.nativeHLS(ctx, j, st, q, path)
+		return err
 	case have("aria2c"):
 		return m.aria2(ctx, j, st, q, dir, name+".mp4")
 	}
@@ -714,9 +707,6 @@ func (m *Manager) resolve(ctx context.Context, j *Job) (*source.Stream, source.Q
 		all, err := p.Variants(ctx, j.Anime(), source.Episode{ID: j.EpID, Season: j.Season, Number: j.Episode, Title: j.EpTitle})
 		if err != nil {
 			return nil, source.Quality{}, fmt.Errorf("kaynaklar alınamadı: %w", err)
-		}
-		if PhoneMode {
-			all = PhoneOrder(all)
 		}
 		vs = orderByFansub(all, j.prefFansub)
 		if j.Strict && j.prefFansub != "" {
@@ -746,13 +736,6 @@ func (m *Manager) resolve(ctx context.Context, j *Job) (*source.Stream, source.Q
 		}
 		st.SortQualities()
 		q := pickQuality(st, j.prefQual)
-		if PhoneMode {
-			var ok bool
-			if q, ok = phoneQuality(st, j.prefQual); !ok {
-				lastErr = errors.New("yalnız web sayfası bağlantısı var")
-				continue
-			}
-		}
 		m.set(func() { j.Fansub, j.Host = v.Fansub, v.Host })
 		return st, q, nil
 	}

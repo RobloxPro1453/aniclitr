@@ -25,50 +25,10 @@ import (
 	"aniclitr/internal/source"
 )
 
-// PhoneMode is set by the Android app: there is no yt-dlp, aria2c or ffmpeg,
-// so HLS is fetched by the built-in segment downloader, host web pages are
-// never picked, and Turkish subtitled variants are tried first.
-var PhoneMode bool
-
-// PhoneOrder puts Turkish subtitled variants first, then other subtitled,
-// then dubs; playlists before embeds inside each group.
-func PhoneOrder(vs []source.Variant) []source.Variant {
-	rank := func(v source.Variant) int {
-		r := 0
-		if v.Lang != "tr" {
-			r += 4
-		}
-		if v.Dub {
-			r += 2
-		}
-		if v.Kind != "hls" {
-			r++
-		}
-		return r
-	}
-	out := append([]source.Variant(nil), vs...)
-	sort.SliceStable(out, func(i, j int) bool { return rank(out[i]) < rank(out[j]) })
-	return out
-}
-
-// phoneQuality is pickQuality without host pages; ok=false if only pages.
-func phoneQuality(st *source.Stream, pref string) (source.Quality, bool) {
-	var direct []source.Quality
-	for _, q := range st.Qualities {
-		if !q.Page && !q.Broken && q.URL != "" {
-			direct = append(direct, q)
-		}
-	}
-	if len(direct) == 0 {
-		return source.Quality{}, false
-	}
-	return pickQuality(&source.Stream{Qualities: direct}, pref), true
-}
-
 var (
 	reAttr    = regexp.MustCompile(`([A-Z0-9-]+)=("[^"]*"|[^,]*)`)
 	errNoHLS  = errors.New("oynatma listesi boş")
-	errSplitA = errors.New("bu akışta ses ayrı parça; telefonda indirilemiyor, başka kaynak deneyin")
+	errSplitA = errors.New("bu akışta ses ayrı parça; dahili indirici desteklemiyor, yt-dlp veya başka kaynak deneyin")
 )
 
 func attrs(line string) map[string]string {
@@ -207,7 +167,7 @@ func parseMedia(base *url.URL, body string) (hlsMedia, error) {
 		case strings.HasPrefix(line, "#EXT-X-MAP:"):
 			out.init = resolveRef(base, attrs(line)["URI"])
 		case strings.HasPrefix(line, "#EXT-X-BYTERANGE"):
-			return out, errors.New("bölümlü (byterange) akış telefonda indirilemiyor")
+			return out, errors.New("bölümlü (byterange) akış dahili indiricide desteklenmiyor")
 		case line != "" && !strings.HasPrefix(line, "#"):
 			out.segs = append(out.segs, hlsSeg{uri: resolveRef(base, line), key: key, seq: seq})
 			seq++

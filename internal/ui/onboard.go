@@ -15,14 +15,11 @@ var Version = "dev"
 
 // whatsNew: shown once after updating to that version. Keep it short.
 var whatsNew = map[string][]string{
-	"2.1.0": {
-		"aniclitr artık Android'de: GitHub sürüm sayfasından aniclitr-android-arm64.apk indir; arama, indirme, internetsiz izleme ve kitaplık telefonda",
-	},
 	"2.0.1": { // 2.0.0 was never released (CI failed); its notes ship with 2.0.1
 		"AniList genel anime kataloğu: tüm animeler kaynaktan bağımsız aranır; bir seri açıldığında tüm etkin kaynaklar paralel taranır ve s menüsünden anlık değiştirilebilir",
 		"Gömülü torrent akışı iyileştirmesi, 17 yeni çözücü paketi ve %APPDATA%\\aniclitr\\plugins altında anlık güncellenebilir çözücü kuralları",
 		"Otomatik altyazı hizalama, oynatıcı içi Tipografi ve Ses Stüdyosu (Referans / Gece / Kulaklık), etkileşimli OP/ED atlama kartı ve akıllı yedek sunucu geçişi",
-		"Bölüm bazlı puanlama (E), 365 günlük izleme ısı haritası, izleme profili analizi, İzleme Sırası Ağacı (U), OST Müzikler (O), Sahne Yer İmleri (Shift+B / B), Klip ve Kare yakalama (Alt+C / Alt+F) ve oda kodlu Birlikte İzle",
+		"Bölüm bazlı puanlama (E), 365 günlük izleme ısı haritası, izleme profili analizi, İzleme Sırası Ağacı (U), OST Müzikler (O), Sahne Yer İmleri (Shift+B / B) ve Klip/Kare yakalama (Alt+C / Alt+F)",
 	},
 	"1.3.0": {
 		"İnsanüstü hız ve akıcılık: 60 FPS uyarlamalı saat, Nova ana sayfada %0 boşta CPU, fare hareketinde sıfır yeniden çizim, 3× hızlı hücre çizici + sıfır-ayırımlı TrueColor yazıcı ve Doherty eşiğine göre pürüzsüz kaydırma/geçişler",

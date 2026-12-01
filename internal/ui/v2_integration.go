@@ -19,15 +19,9 @@ import (
 	"aniclitr/internal/source"
 	"aniclitr/internal/store"
 	"aniclitr/internal/subsync"
-	"aniclitr/internal/watchparty"
 )
 
 type localScanMsg struct{ count int }
-
-type relayEvMsg struct {
-	ev watchparty.RelayEvent
-	ok bool
-}
 
 type subSyncDoneMsg struct {
 	id      int
@@ -47,7 +41,6 @@ func (a *App) initV2() {
 	dirs := append([]string{a.dl.Dir()}, a.cfg.LocalDirs...)
 	a.local = localmedia.Open(dirs)
 	a.preload = router.NewPreloadCache(5 * time.Minute)
-	a.chatVisible = true
 }
 
 // scanLocalMediaAsync scans configured local folders without blocking the TUI
@@ -68,18 +61,6 @@ func (a *App) localFileFor(an source.Anime, season, ep int) (localmedia.EpisodeF
 		return localmedia.EpisodeFile{}, false
 	}
 	return a.local.Lookup(an.AllTitles(), season, ep)
-}
-
-// waitRelayParty awaits the next event from a serverless Watch Party 2.0 room.
-func (a *App) waitRelayParty() tea.Cmd {
-	r := a.relayParty
-	if r == nil {
-		return nil
-	}
-	return guard("birlikte-izle-2", func() tea.Msg {
-		ev, ok := <-r.Events
-		return relayEvMsg{ev: ev, ok: ok}
-	})
 }
 
 // runAutoSubSync executes the Multi-Parameter Decision Matrix subtitle alignment
@@ -246,22 +227,6 @@ func (p *playing) handleV2MpvAction(a *App, ev player.Event) (tea.Cmd, bool) {
 			out, err := media.ExportClip(ctx, req)
 			return clipDoneMsg{id: id, path: out, err: err}
 		}), true
-
-	case "aniclitr-chat-toggle":
-		a.chatVisible = !a.chatVisible
-		if p.sess != nil {
-			if !a.chatVisible {
-				p.sess.HideChatOverlay()
-				p.sess.ShowOSD("Sohbet katmanı gizlendi (Alt+H ile aç)", 1800)
-			} else if a.relayParty != nil {
-				ass := watchparty.BuildChatASS(a.relayParty.Code(), a.relayParty.Messages())
-				if ass != "" {
-					p.sess.ShowChatOverlay(ass)
-				}
-				p.sess.ShowOSD("Sohbet katmanı açık", 1800)
-			}
-		}
-		return nil, true
 	}
 	return nil, false
 }

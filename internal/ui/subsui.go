@@ -194,13 +194,6 @@ func (p *playing) onMpvAction(a *App, action string) tea.Cmd {
 		}
 		a.notify("Anime4K: "+shaders.Label(a.cfg.Anime4K), "ok")
 		return a.tick()
-	case action == "aniclitr-sleep":
-		lbl := a.sleep.cycle()
-		if p.sess != nil {
-			p.sess.ShowOSD("☾ Uyku zamanlayıcısı: "+lbl, 2400)
-		}
-		a.notify("☾ uyku zamanlayıcısı: "+lbl, "ok")
-		return a.tick()
 	}
 	return nil
 }

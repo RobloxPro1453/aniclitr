@@ -19,7 +19,6 @@ import (
 	"aniclitr/internal/source"
 	"aniclitr/internal/store"
 	"aniclitr/internal/tstream"
-	"aniclitr/internal/watchparty"
 )
 
 type segsMsg struct {
@@ -114,11 +113,9 @@ type playing struct {
 	failoverDone   bool
 	telemetrySent  bool
 
-	// zero-wait next episode pre-fetch & watch-party sync tracking
+	// zero-wait next episode pre-fetch
 	prefetchStarted bool
 	prefetched      *prefetchedEp
-	lastSyncPos     float64
-	lastSyncPaused  bool
 	lastRPCAt       time.Time
 	lastRPCPos      float64
 	lastRPCPaused   bool
@@ -145,7 +142,7 @@ func (p *playing) hints() []hint {
 		}
 		return []hint{{"↑↓/1-6", "seç"}, {"enter", "yükle"}, {"l", "yerel dosya"}, {"z/x", "senkron"}, {"esc", "kapat"}}
 	}
-	return []hint{{"space", "duraklat"}, {"←→", "10 sn"}, {"n/b", "bölüm"}, {"y", "altyazı"}, {"z/x", "senkron"}, {"T", "uyku zamanlayıcısı"}, {"P", "birlikte izle"}, {"s", "durdur"}}
+	return []hint{{"space", "duraklat"}, {"←→", "10 sn"}, {"n/b", "bölüm"}, {"y", "altyazı"}, {"z/x", "senkron"}, {"s", "durdur"}}
 }
 
 // While mpv plays, the terminal stays still: mpv's window is on top and
@@ -331,37 +328,6 @@ func (p *playing) update(a *App, msg tea.Msg) tea.Cmd {
 			p.prefetched = m.pref
 		}
 		return nil
-	case partyEvMsg:
-		if m.ok && m.ev.Kind == "sync" && p.sess != nil {
-			p.lastSyncPaused = m.ev.Paused
-			p.lastSyncPos = m.ev.Pos
-			p.sess.SetPause(m.ev.Paused)
-			if math.Abs(m.ev.Pos-p.pos) > watchparty.DriftThreshold {
-				p.sess.SeekAbs(m.ev.Pos)
-				p.sess.ShowOSD("◈ "+m.ev.Nick+" senkronladı", 1800)
-			}
-		}
-		return nil
-	case relayEvMsg:
-		if m.ok && p.sess != nil {
-			switch m.ev.Kind {
-			case "sync":
-				p.lastSyncPaused = m.ev.Paused
-				p.lastSyncPos = m.ev.Pos
-				p.sess.SetPause(m.ev.Paused)
-				if math.Abs(m.ev.Pos-p.pos) > watchparty.DriftThreshold {
-					p.sess.SeekAbs(m.ev.Pos)
-					p.sess.ShowOSD("◈ "+m.ev.Nick+" senkronladı", 1800)
-				}
-			case "chat", "reaction":
-				if a.chatVisible && a.relayParty != nil {
-					if ass := watchparty.BuildChatASS(a.relayParty.Code(), a.relayParty.Messages()); ass != "" {
-						p.sess.ShowChatOverlay(ass)
-					}
-				}
-			}
-		}
-		return nil
 	case subSyncDoneMsg:
 		if m.id != p.id {
 			return nil
@@ -499,30 +465,6 @@ func (p *playing) onEvent(a *App, ev player.Event) tea.Cmd {
 		if a.rpc != nil && (pauseChanged || durArrived || seeked) {
 			p.updateDiscord(a, false)
 		}
-		// Sleep timer (time-based expiration)
-		if a.sleep.expired() && p.sess != nil {
-			p.save(a, true)
-			a.sleep.mode = sleepOff
-			p.sess.ShowOSD("☾ Uyku zamanlayıcısı doldu — kapatılıyor", 2000)
-			p.sess.Quit()
-			a.notify("☾ uyku zamanlayıcısı oynatmayı durdurdu", "ok")
-			return nil
-		}
-		// Watch Party live broadcast (pause toggle or manual seek > 2.5s)
-		if a.party != nil || a.relayParty != nil {
-			if ev.Paused != p.lastSyncPaused || math.Abs(ev.Pos-p.lastSyncPos) > 2.5 {
-				p.lastSyncPaused = ev.Paused
-				p.lastSyncPos = ev.Pos
-				if a.party != nil {
-					a.party.BroadcastState(ev.Pos, ev.Paused)
-				}
-				if a.relayParty != nil {
-					_ = a.relayParty.SendSync(p.an.Title, ev.Pos, ev.Paused)
-				}
-			} else {
-				p.lastSyncPos = ev.Pos
-			}
-		}
 		// Zero-wait next-episode pre-fetch once past 70% or in final 3 minutes
 		if !p.prefetchStarted && a.cfg.AutoNext && !p.an.IsMovie() && p.dur > 60 && (p.pos/p.dur >= 0.70 || p.dur-p.pos <= 180) {
 			p.prefetchStarted = true
@@ -566,18 +508,6 @@ func (p *playing) onEvent(a *App, ev player.Event) tea.Cmd {
 		}
 		p.save(a, true)
 		p.sess = nil
-		if ev.Action == "" && (ev.EOF || (p.dur > 0 && p.pos/p.dur >= 0.85)) {
-			if stop, suspend := a.sleep.onEpisodeFinished(); stop {
-				a.notify("☾ uyku zamanlayıcısı durdurdu", "ok")
-				if a.top() == screen(p) {
-					a.pop()
-				}
-				if suspend {
-					suspendOS()
-				}
-				return nil
-			}
-		}
 		switch {
 		case ev.Action == "next":
 			return p.findAdjacent(a, +1, false)
@@ -859,13 +789,6 @@ func (p *playing) key(a *App, k tea.KeyMsg) tea.Cmd {
 		p.sess.Next()
 	case "b":
 		p.sess.Prev()
-	case "T":
-		lbl := a.sleep.cycle()
-		p.sess.ShowOSD("☾ Uyku zamanlayıcısı: "+lbl, 2400)
-		a.notify("☾ uyku zamanlayıcısı: "+lbl, "ok")
-		return a.tick()
-	case "P":
-		return a.push(newPartyScreen())
 	case "s", "esc", "q":
 		p.sess.Quit()
 	}
