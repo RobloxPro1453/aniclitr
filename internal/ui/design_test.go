@@ -1,10 +1,14 @@
 package ui
 
 import (
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 	"testing"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
 )
 
@@ -94,7 +98,18 @@ func TestDiscoverSteps(t *testing.T) {
 // işlemler (and the way back off the root).
 func TestFooterIsShort(t *testing.T) {
 	a := showcaseApp(t, 200, 50)
-	for _, s := range []screen{newLibrary(), newFeedScreen(), newDownloads(), newSettings()} {
+	for _, s := range []screen{
+		newLibrary(),
+		newFeedScreen(),
+		newDownloads(),
+		newSettings(),
+		newResults("frieren"),
+		newDiscover(),
+		newTorrentScreen("frieren"),
+		&sourcesScreen{},
+		newMalScreen(a),
+		newAniListScreen(a),
+	} {
 		a.stack = append(a.stack[:1], s)
 		hs := a.footerHints()
 		if len(hs) > 5 {
@@ -102,6 +117,59 @@ func TestFooterIsShort(t *testing.T) {
 		}
 		if hs[len(hs)-2].key != "F1" || hs[len(hs)-2].label != "işlemler" || hs[len(hs)-1].key != "esc" {
 			t.Errorf("%T: footer should end with F1 işlemler · esc geri: %+v", s, hs)
+		}
+	}
+}
+
+// No screen file may hardcode #RRGGBB hex colors outside theme definitions.
+func TestNoHardcodedHexInScreens(t *testing.T) {
+	reHex := regexp.MustCompile(`#[0-9a-fA-F]{6}\b`)
+	allowed := map[string]bool{
+		"theme.go":  true,
+		"themes.go": true,
+		"logo.go":   true,
+	}
+	files, err := filepath.Glob("*.go")
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, f := range files {
+		if strings.HasSuffix(f, "_test.go") || allowed[f] {
+			continue
+		}
+		b, err := os.ReadFile(f)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for ln, line := range strings.Split(string(b), "\n") {
+			code := strings.SplitN(line, "//", 2)[0]
+			if m := reHex.FindString(code); m != "" {
+				t.Errorf("%s:%d hardcodes color %s — use theme tokens instead", f, ln+1, m)
+			}
+		}
+	}
+}
+
+// Turkish letters, CJK wide glyphs, and emoji must preserve exact cell width in row() and panel().
+func TestUnicodeAlignment(t *testing.T) {
+	titles := []string{
+		"Sousou no Frieren · 葬送のフリーレン",
+		"İstanbul'da Şafak & Ğüşöç İı",
+		"★ En İyiler 🔥 İzleniyor",
+	}
+	for _, title := range titles {
+		r := ansi.Strip(row(42, cBand, []span{sp("▌ ", cAccent), sp(title, cText)}, []span{sp("★ 9.1 ", cWarn)}))
+		if w := lipgloss.Width(r); w != 42 {
+			t.Errorf("row(%q) width = %d, want 42", title, w)
+		}
+		box := panel(title, []string{r}, 46, 5, true, cAccent, "3 öğe")
+		if len(box) != 5 {
+			t.Fatalf("panel(%q) height = %d, want 5", title, len(box))
+		}
+		for i, line := range box {
+			if w := lipgloss.Width(ansi.Strip(line)); w != 46 {
+				t.Errorf("panel(%q) line %d width = %d, want 46 (%q)", title, i, w, ansi.Strip(line))
+			}
 		}
 	}
 }

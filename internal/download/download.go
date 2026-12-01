@@ -704,7 +704,11 @@ func (m *Manager) resolve(ctx context.Context, j *Job) (*source.Stream, source.Q
 	if j.variant != nil {
 		vs = []source.Variant{*j.variant}
 	} else {
-		all, err := p.Variants(ctx, j.Anime(), source.Episode{ID: j.EpID, Season: j.Season, Number: j.Episode, Title: j.EpTitle})
+		m.mu.Lock()
+		an := j.Anime()
+		ep := source.Episode{ID: j.EpID, Season: j.Season, Number: j.Episode, Title: j.EpTitle}
+		m.mu.Unlock()
+		all, err := p.Variants(ctx, an, ep)
 		if err != nil {
 			return nil, source.Quality{}, fmt.Errorf("kaynaklar alınamadı: %w", err)
 		}

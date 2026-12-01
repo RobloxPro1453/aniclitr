@@ -17,13 +17,13 @@ aniclitr is a keyboard-driven terminal anime player, aimed at Turkish
 viewers. It is a Go program with these parts:
 
 - **UI:** Bubble Tea for the event loop, plus its own cell renderer
-  (`internal/tty`). Nova is the default interface since v1.0.0 (`klasik` stays available in Settings).
+  (`internal/tty`). All screens and overlays share one unified **Nova** design system (`internal/ui/kit.go`, `theme.go`, `nova_shell.go`).
 - **Sources:** live scrapers and APIs (AnimeciX primary, AnimeTR, AniHub, SonAnime, Animim, HiAnime English, TürkAnime archive as legacy) plus Nyaa.si public RSS torrent search (`internal/nyaa`).
 - **Playback:** mpv, controlled over JSON IPC (`--force-window=immediate`, live Tokyo Studio in-mpv control console `m`/`Tab`/`Alt+4` with sub-menu back-stack, live ASS OSD subtitle menu `y`, `sub-delay` sync `z`/`x`/`Z`/`X`/`Alt+0`, two independent MIT video pipelines — AMD FSR 1.0 real resolution scaling + Bloc97/Anime4K v4 CNN + mpv GPU Frame-Gen — and OP/ED skip).
 - **Subtitles:** AniSub (`anisub.co`, no API key) + optional OpenSubtitles + local `.srt`/`.ass`/`.vtt` loader (`internal/subs`).
 - **Downloads:** aria2c / yt-dlp / embedded `anacrolix/torrent` streamer & downloader (`internal/tstream`, `internal/download/torrent.go`) + automatic release classifier/organizer (`internal/download/organizer.go`), lazy startup (`OpenLazy`), and cross-platform disk space bar.
 - **Accounts:** MyAnimeList (OAuth PKCE) and AniList (OAuth2) two-way sync.
-- **Ecosystem:** serialized, deadlock-free Discord Rich Presence (`internal/discord`, live browsing across all screens + pause/seek sync + hosted icon), OS desktop notifications (`internal/notify`), Watch Party LAN/TCP sync (`internal/watchparty`), animated Wrapped + PNG card (`internal/wrapped`), auto tool installer (`internal/tools`), single-file portable backup (`internal/backup`), quick CLI (`internal/cli`), and custom `keys.json`.
+- **Ecosystem:** serialized, deadlock-free Discord Rich Presence (`internal/discord`, live browsing across all screens + pause/seek sync + hosted icon), OS desktop notifications (`internal/notify`), auto tool installer (`internal/tools`), single-file portable backup (`internal/backup`), quick CLI (`internal/cli`), and custom `keys.json`.
 - **Metadata:** AniList for discovery (schedule, seasons, recommendations,
   trailers, characters & seiyuu).
 
@@ -57,8 +57,6 @@ internal/
   shaders/                go:embed official MIT AMD FSR v1.0.2 + Bloc97/Anime4K v4.0.1 CNN shaders + mpv GPU Frame-Gen pipeline
   tools/                  managed portable tools dir & auto-installer (mpv, yt-dlp, aria2c, ffmpeg)
   tstream/                embedded pure-Go BitTorrent streamer (anacrolix/torrent + local HTTP Range -> mpv)
-  watchparty/             zero-dependency LAN/TCP Watch Together playback sync room
-  wrapped/                deterministic Turkish Wrapped persona/narrative engine & pure-Go 900x1200 PNG card exporter
   logx/                   rotating log at %APPDATA%\aniclitr\aniclitr.log, Panic() with stack
   netx/                   shared HTTP client (Chrome UA, cookie jar, retries)
   source/                 provider contract, registry, health probe, URLOpener
@@ -98,8 +96,6 @@ internal/
 ```
 
 Module name: `aniclitr`. Go 1.27+.
-
-**Android app (`mobile/`).** `internal/mobileapi` is a token-guarded loopback JSON API over the same providers, matcher and extractors (`/api/trending`, `search`, `sources`, `open`, `episodes`, `play`; `play` tries Turkish subtitled variants first and skips host web pages, since the phone has no yt-dlp); `state.go` adds library/history/progress/settings (`mobile.json`) and downloads, which reuse `download.Manager` with `download.PhoneMode` (built-in HLS segment downloader in `hls.go`, never yt-dlp/aria2c/host pages). `mobile/core` is the only package gomobile binds: `Start(dataDir, dlDir)` sets `ANICLITR_HOME`, loads plugin packs and returns `{"port","token"}`. `mobile/app` is the Flutter UI (glass look in `lib/glass.dart`, player = `media_kit`, i.e. libmpv). Only `lib/`, `pubspec.yaml`, `MainActivity.kt` (+ `DownloadService.kt`: foreground service while downloading; brightness/volume channel), the manifest, the vector launcher icon (`res/`) and `proguard-rules.pro` are committed; `.github/workflows/mobile.yml` runs `flutter create` to fill in the rest of the Android project, appends the `.aar` dependency and builds `aniclitr-android-arm64.apk` (artifact on every push, attached to the release on a tag).
 
 ---
 
@@ -209,11 +205,9 @@ type typer    interface{ typing() bool }          // printable keys belong to a 
 
 While any overlay is open, sixel images are suppressed (see §5).
 
-### 4.1.1 Nova (default interface since v1.0.0)
+### 4.1.1 Nova (Unified Design System)
 
-`cfg.UI == ""` or `"yeni"` is Nova (default); `"klasik"` stays available in Settings → Görünüm → Arayüz. Only presentation forks;
-data, screens, keys and hints are shared. Files: `nova_shell.go`, `nova_home.go`, `nova_anime.go`, `nova_picker.go`, `nova_playing.go`, `nova_discover.go`.
-`compose()` picks the shell; a screen picks its Nova layout with `a.nova()`. Both interfaces run through `TestScreenSweep`.
+Every screen and overlay renders under the unified Nova design system (`kit.go`, `nova_shell.go`, `theme.go`, plus dedicated layout helpers `nova_home.go`, `nova_anime.go`, `nova_picker.go`, `nova_playing.go`, `nova_discover.go`). `a.nova()` always returns `true`; legacy `klasik` UI layout was retired so there is one visual contract guarded by `TestScreenSweep`, `TestThemeLightAndNoColorSweep`, and `TestNoHardcodedHexInScreens`.
 
 **Pictures under boxes.** Dropdowns and the search suggestions call
 `a.cover(x, y, w, h)`; `buildFrame` skips pictures that touch a cover
@@ -265,7 +259,7 @@ footer. Then:
 ### 4.4 Animation clock
 
 - Dual-rate adaptive clock (`App.tickInterval()`):
-  - **60 FPS (`16 ms`)** while fast interactive motion is active (transitions, glides, toasts, poster fades, theme morphs, confetti, open overlays, loaders, logo intro, Wrapped slides).
+  - **60 FPS (`16 ms`)** while fast interactive motion is active (transitions, glides, toasts, poster fades, theme morphs, confetti, open overlays, loaders, logo intro).
   - **20 FPS (`50 ms`)** when calmly idling on Home with ambient weather/logo shimmer enabled (`Ambient != "yok"`).
   - **0 FPS (0% CPU)** when `Ambient == "yok"`, when `Motion == false`, on all idle non-Home screens, and while `mpv` is playing.
 - Mouse-move events (`MouseActionMotion`) and in-mpv menu cursor navigation skip terminal repaint (`skipPaint = true`).

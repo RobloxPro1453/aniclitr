@@ -52,11 +52,11 @@
 
 ## Proje Hakkında
 
-**aniclitr v2.0**; altı canlı anime kaynağında ve Nyaa.si'nin 5 torrent sekmesinde kaynak-agnostik akıllı arama, **17 yerleşik sıfır-derleme JSON çözücü paketi** (`%APPDATA%\aniclitr\plugins` üzerinden derlemesiz güncelleme), **kişisel ISP hız/sahte-kalite yönlendiricisi & sunucusuz `mpv` IPC failover**, **sunucusuz Hibrit Yerel Disk Kütüphanesi (`◆ Diskte Hazır`)**, **Çok-Parametreli Karar Matrisli Otomatik Altyazı Hizalama** (VAD + gömülü referans + sahne kesimi + FPS + TV/BD reklam arası çoklu parça), etkileşimli **OP/ED sahne atlama kartı**, `mpv` **Tokyo Studio Kontrol Merkezi** (AMD FSR 1.0 + Bloc97/Anime4K v4 CNN + Frame-Gen + **Ses Stüdyosu** + **Tipografi Stüdyosu** + **Klip/4K Kare** + **Sahne Yer İmleri**), **Bölüm Puanlama & Seri Ortalaması Önerisi**, **365 Günlük Isı Haritası & Yerel Zevk DNA'sı**, **İnteraktif Evren / İzleme Sırası Ağacı (`U`)**, **OST Müzikler (`O`)**, **`ctrl+k` 2.0 Evrensel Sorgu Motoru**, **Sunucusuz Watch Party 2.0 (oda kodu + canlı `mpv` ASS sohbet)**, **Anime Özeti (Wrapped + PNG)**, **Tam Arayüz Discord Rich Presence** ve iki yönlü **MyAnimeList & AniList** eşitlemeyi tek bir hafif Go terminal uygulamasında birleştirir.
+**aniclitr**; altı canlı anime kaynağında ve Nyaa.si'nin 5 torrent sekmesinde kaynak-agnostik akıllı arama, **17 yerleşik sıfır-derleme JSON çözücü paketi** (`%APPDATA%\aniclitr\plugins` üzerinden derlemesiz güncelleme), **kişisel ISP hız/sahte-kalite yönlendiricisi & sunucusuz `mpv` IPC failover**, **sunucusuz Hibrit Yerel Disk Kütüphanesi (`◆ Diskte Hazır`)**, **Çok-Parametreli Karar Matrisli Otomatik Altyazı Hizalama** (VAD + gömülü referans + sahne kesimi + FPS + TV/BD reklam arası çoklu parça), etkileşimli **OP/ED sahne atlama kartı**, `mpv` **Tokyo Studio Kontrol Merkezi** (AMD FSR 1.0 + Bloc97/Anime4K v4 CNN + Frame-Gen + **Ses Stüdyosu** + **Tipografi Stüdyosu** + **Klip/4K Kare** + **Sahne Yer İmleri**), **Bölüm Puanlama & Seri Ortalaması Önerisi**, **365 Günlük Isı Haritası & Yerel Zevk DNA'sı**, **İnteraktif Evren / İzleme Sırası Ağacı (`U`)**, **OST Müzikler (`O`)**, **`ctrl+k` 2.0 Evrensel Sorgu Motoru**, **Tam Arayüz Discord Rich Presence** ve iki yönlü **MyAnimeList & AniList** eşitlemeyi tek bir birleşik **Nova TUI** tasarım sisteminde birleştirir.
 
 Kalınan saniye, seri bazlı çözünürlük tercihi, çok sezonlu seri hizalaması ve etkileşimli açılış/bitiş (OP/ED) jenerik kartı otomatik yönetilir; çift-hızlı 60/20/0 FPS motoru sayesinde oynatma sırasında terminal boşa çekilir ve işlemci kullanmaz.
 
-> **English summary.** `aniclitr` v2.0 is an open-source (GPL-3.0), keyboard-driven Go terminal anime player built for Turkish-subtitled content. Powered by a zero-flicker 60/20/0 FPS adaptive cell renderer and zero local background servers, it combines a **zero-compile JSON plugin/resolver engine** (17 built-in host packs + drop-in overrides & developer breakage lab `aniclitr lab`), a **personal ISP self-healing speed/fake-quality router** with **serverless `mpv` IPC failover**, a **hybrid local+online disk library**, a **flagship multi-parameter Decision Matrix subtitle auto-sync engine** (embedded reference + speech VAD + scene cuts + FPS drift + TV/BD piecewise commercial-break segmentation) with live in-mpv Typography & Audio Studios, **interactive OP/ED skip cards** (AniSkip + MKV chapters), **episode ratings with smart series-score averaging**, a **365-day watching heatmap & zero-AI Taste DNA**, **Watch Order Franchise Tree**, **keyless OST music**, **scene bookmarks & one-key MP4/GIF clip/4K frame studio**, **`ctrl+k` 2.0 universal query & Smart Playlists**, and **serverless Watch Party 2.0** (room codes + live `mpv` ASS chat).
+> **English summary.** `aniclitr` is an open-source (GPL-3.0), keyboard-driven Go terminal anime player with a unified **Nova TUI design system**, zero background servers, and a zero-flicker 60/20/0 FPS adaptive cell renderer (`internal/tty`). It combines a **zero-compile JSON plugin/resolver engine** (17 built-in host packs + drop-in overrides & `aniclitr lab`), a **personal ISP self-healing speed/fake-quality router** with **serverless `mpv` IPC failover**, a **hybrid local+online disk library**, a **multi-parameter Decision Matrix subtitle auto-sync engine** with live in-mpv Typography & Audio Studios, **interactive OP/ED skip cards** (AniSkip + MKV chapters), **embedded BitTorrent streaming via Nyaa.si**, **episode ratings & 365-day heatmap**, **Watch Order Franchise Tree**, **keyless OST music**, **scene bookmarks & MP4/GIF clip/4K frame studio**, and two-way **MyAnimeList & AniList** sync.
 
 ### Kullanılan Teknolojiler
 
@@ -106,19 +106,17 @@ Kalınan saniye, seri bazlı çözünürlük tercihi, çok sezonlu seri hizalama
 | Alan | Açıklama |
 |---|---|
 | **Paralel Akıllı Arama & Doğrudan Bağlantı** | Etkin tüm kaynaklarda eşzamanlı arama; birleşik alaka motoru (`match.RankTitle`) sayesinde kısa sorgularda tam eşleşme her zaman 1. sırada. Yapıştırılan anime/bölüm bağlantısı doğrudan açılır. |
-| **Tokyo Studio `mpv` Menüsü (`m`) & 2'li MIT Video Motoru** | Video üzerinde açılan alt-menülü **Tokyo Studio kontrol merkezi (`m` / `Tab`)** + iki bağımsız sıfır-kopya (`--hwdec=auto-safe`) motor: **(1) AI'sız gerçek çözünürlük ölçekleme** (AMD FidelityFX FSR 1.0: `Otomatik / 1080p / 2K / 4K`), **(2) Kalite & Akıcılık** (resmi Bloc97/Anime4K v4 CNN cam gibi çizgi onarımı + `mpv` GPU Frame-Gen *Smooth Motion / 60+ FPS*), ayrıca **seri bazlı kalite hafızası**, **sıfır bekleme sonraki bölüm ön-hazırlama**, **Uyku Zamanlayıcısı** ve OP/ED + filler atlama. |
-| **Birlikte İzle (Watch Party)** | Harici sunucu veya hesap gerektirmeden yerel TCP odası kur (`h`) / katıl (`j`); duraklatma ve sarma her iki `mpv` penceresinde anlık eşitlenir (`ctrl+k` veya oynatırken `P`). |
-| **Canlı Anime Özeti (Wrapped)** | 6 slaytlık animasyonlu terminal özeti, sıfır-model Türkçe kişilik & yorum motoru ve tek tuşla `900×1200` paylaşılabilir PNG kart (`aniclitr ozet [--png]`, Kitaplık'ta `W`). |
+| **Tokyo Studio `mpv` Menüsü (`m`) & 2'li MIT Video Motoru** | Video üzerinde açılan alt-menülü **Tokyo Studio kontrol merkezi (`m` / `Tab`)** + iki bağımsız sıfır-kopya (`--hwdec=auto-safe`) motor: **(1) AI'sız gerçek çözünürlük ölçekleme** (AMD FidelityFX FSR 1.0: `Otomatik / 1080p / 2K / 4K`), **(2) Kalite & Akıcılık** (resmi Bloc97/Anime4K v4 CNN cam gibi çizgi onarımı + `mpv` GPU Frame-Gen *Smooth Motion / 60+ FPS*), ayrıca **seri bazlı kalite hafızası**, **sıfır bekleme sonraki bölüm ön-hazırlama** ve OP/ED + filler atlama. |
 | **Canlı Türkçe Altyazı (`y`) & Senkron** | Alt-Tab yapmadan doğrudan `mpv` penceresi içinde `y` (veya `m` menüsü) ile açılan **[AniSub](https://anisub.co/)** OSD altyazı seçici (API anahtarsız!); `z`/`x` (`±0,1s`), `Z`/`X` (`±0,5s`), `Alt+0` (sıfırla) ile canlı senkron; terminalde `l` ile yerel `.srt`/`.ass`/`.vtt` yükleme. |
 | **Yerel Çözücüler & Otomatik Kurtarma** | Tau Video, AniHub HLS, OK.ru, Vidmoly, Voe, Sibnet ve Google Drive doğrudan Go içinde çözülür; akışlar oynatılmadan doğrulanır. Bir sunucu açılmazsa sıradaki sunucu, fansub veya diğer açık kaynak otomatik denenir. |
 | **Nova 60/20/0 FPS Uyarlamalı Motor** | Özel hücre-diff çizici (`internal/tty`), doğrudan TrueColor yazıcı (`<1 ms/kare`), fare hareketinde sıfır yeniden çizim; etkileşimde **60 FPS**, Ana Sayfa sakin ambiyansında **20 FPS**, boş ekranlarda ve `mpv` oynarken **%0 CPU**. |
 | **MyAnimeList & AniList Eşitleme** | OAuth ile **iki yönlü** durum/puan/bölüm/özel liste eşitleme, AniList `PREQUEL`/`SEQUEL` zinciriyle çok sezonlu hizalama ve her iki hesapta `izliyor` olan serilerin doğrudan ana sayfadaki **Devam et** kartlarında görünmesi. |
 | **Nyaa.si Gömülü Torrent Akışı (`alt+t` / `T`)** | Tüm 5 sekmede (`Tümü`, `Türkçe`, `İngilizce`, `Raw`, `Güvenilir`) TF-DF gürültü ayıklamalı akıllı arama, harici istemci olmadan **gömülü dosya seçici + anlık `mpv` akışı (`enter`)**, `ctrl+d` İndirilenler kuyruğunda canlı indirme (`d`/`D`) ve otomatik `<Seri Adı>/SxxEyy [Grup] [Kalite].mkv` klasörleme. |
-| **Tam Arayüz Discord Rich Presence & Bildirimler** | İzlerken anime adı, bölüm, kapak, canlı ilerleme çubuğu (sarma/OP-ED atlama senkronlu) ve duraklatma durumu; arayüzde gezinirken de tüm ekranlar (Ana Sayfa, Arama, Anime, Keşfet, Kitaplık, Torrent, Ayarlar, Wrapped) canlı gösterilir (sıfır ayar; özel kart başlığı için `discord_app_id`). |
-| **Hızlı CLI, Yedekleme & Otomatik Kurulum** | `devam`, `ara`, `izle`, `indir`, `torrent`, `ozet [--png]`, eksik araçları tek komutla kuran **`aniclitr kur`**, güvenli `yedekle`/`geri-yukle`, ekran geçmişi (`alt+←`/`→`) ve kişiselleştirilebilir `keys.json`. |
+| **Tam Arayüz Discord Rich Presence & Bildirimler** | İzlerken anime adı, bölüm, kapak, canlı ilerleme çubuğu (sarma/OP-ED atlama senkronlu) ve duraklatma durumu; arayüzde gezinirken de tüm ekranlar (Ana Sayfa, Arama, Anime, Keşfet, Kitaplık, Torrent, Ayarlar) canlı gösterilir (sıfır ayar; özel kart başlığı için `discord_app_id`). |
+| **Hızlı CLI, Yedekleme & Otomatik Kurulum** | `devam`, `ara`, `izle`, `indir`, `torrent`, eksik araçları tek komutla kuran **`aniclitr kur`**, güvenli `yedekle`/`geri-yukle`, ekran geçmişi (`alt+←`/`→`) ve kişiselleştirilebilir `keys.json`. |
 | **Esnek Toplu İndirme & Depolama** | Tek bölüm (`d`), çoklu seçim (`v`), özel aralık (`30-100`), buradan sona veya tüm sezon (`D`); canlı hız kıvılcım grafiği (`▁▂▃▅▆▇`), disk/depolama çubuğu, `aria2c` / `yt-dlp` / dahili indirici. |
 | **Karakterler ve Seslendirenler (`c`)** | Sixel/half-block karakter & seiyuu portreleri, ana/yardımcı roller ve spoiler korumalı biyografiler (`x`). |
-| **Kitaplık, İstatistikler & Keşfet (Ruh Hali)** | Durumlar, 1–10 puan, özel listeler, `i` ile istatistikler (`W` ile Wrapped); 3 sütunlu **Keşfet** (takvim, bu akşam süre hapları, sezon, 2 sütunlu tür ızgarası, kişisel öneriler + **6'lı Ruh Hali sihirbazı**, rastgele). |
+| **Kitaplık, İstatistikler & Keşfet (Ruh Hali)** | Durumlar, 1–10 puan, özel listeler, `i` ile istatistikler & 365 gün ısı haritası; 3 sütunlu **Keşfet** (takvim, bu akşam süre hapları, sezon, 2 sütunlu tür ızgarası, kişisel öneriler + **6'lı Ruh Hali sihirbazı**, rastgele). |
 | **Kendi Kendini Güncelleme** | Kurulu kopya GitHub Releases üzerinden SHA-256 doğrulamalı olarak otomatik güncellenir. |
 
 <p align="right">(<a href="#readme-top">başa dön ↑</a>)</p>
@@ -174,8 +172,7 @@ aniclitr devam [--list]           Son izlenen animeye devam eder (--list: düz m
 aniclitr ara <ad>                 Etkin kaynaklarda hızlı CLI araması yapar
 aniclitr izle <ad> [bölüm]        Doğrudan ilgili animeyi arayıp açar
 aniclitr indir <ad> [aralık]      Doğrudan indirme için animeyi arar (örn: 1-12)
-aniclitr torrent <ad> [--raw]     Nyaa.si torrent arar (--raw/--tr/--en/--trusted/--magnet N)
-aniclitr ozet [--png [dosya]]     Canlı animasyonlu Anime Özeti (--png: 900×1200 paylaşım kartı)
+aniclitr torrent <ad> [--magnet]  Nyaa.si torrent arar (--raw/--tr/--en/--trusted/--magnet N)
 aniclitr kur                      Eksik yardımcı araçları (mpv, yt-dlp, aria2c, ffmpeg) otomatik kurar
 aniclitr yedekle [dosya.json]     Ayar, geçmiş, kitaplık ve eşlemeleri tek dosyaya yedekler
 aniclitr geri-yukle <dosya>       Yedekten güvenli geri yükler (önce otomatik ön-yedek alır)
@@ -263,8 +260,6 @@ Arayüz öngörülebilir katmanlarla ilerler: **menü → liste → öğe → ey
 | `y` | **Altyazı seçici (mpv içinde OSD menü — Alt-Tab gerekmez! `↑↓`/`1-8`/`Enter`)** |
 | `z` / `x` · `Z` / `X` · `Alt+0` / `0` | **Altyazı senkron ince ayarı:** `±0,1 sn` · `±0,5 sn` · `0,0 sn` sıfırla |
 | `m` · `Tab` · `Alt+4` *(mpv içi)* | **Tokyo Studio Kontrol Merkezi:** `Çözünürlük (AMD FSR: Otomatik/1080p/2K/4K)`, `Kalite & Akıcılık (Anime4K v4 CNN + Frame-Gen)`, `Altyazı & Senkron`, `Ses & Oynatma` ve `Bölüm Geçişi` (`↑↓`/`←→`/`Enter`, alt menüde `Esc` üst menüye döner) |
-| `Alt+s` *(mpv)* · `T` *(terminal)* | **Uyku zamanlayıcısı** (`1 bölüm`, `2 bölüm`, `30/60 dk`, `PC'yi uyut`) |
-| `P` *(terminal)* | **Birlikte İzle** (Watch Party) oda yönetimi |
 | `l` *(terminal altyazı kartında)* | Bilgisayardan yerel `.srt`/`.ass`/`.ssa`/`.vtt` dosyası yükle |
 | `s` · `q` · `esc` | Oynatmayı durdur ve kaydet |
 
@@ -354,12 +349,22 @@ Hesaplarınız bağlandığında kitaplığınız **MyAnimeList** ve/veya **AniL
 
 ---
 
-## Görünüm ve Temalar
+## Görünüm, Temalar ve Terminal Uyumluluğu
 
-- **Nova arayüzü (varsayılan):** v1.0.0 itibarıyla varsayılan arayüzdür; **Ayarlar → Görünüm → Arayüz → klasik** ile klasik görünüme her zaman dönülebilir.
+- **Birleşik Nova tasarım sistemi:** Tüm 24 ekran ve katman aynı boşluk ölçeğini (`kit.go`), odak göstergesini (`▌`), tuş kapaklarını ve `↑↓` / `enter` / `esc` / `F1` navigasyonunu paylaşır.
 - **Temalar (`ctrl+t`):** `gece`, `catppuccin`, `tokyo night`, `rosé pine`, `gruvbox`, `nord`, `matcha`, `şafak` (açık tema) + `%APPDATA%\aniclitr\themes\*.json` ile özel temalar.
 - **Kapaktan tema:** Açılan animenin kapağından türetilen uyumlu vurgu renkleri (terminal zemin rengi okunurluk için daima korunur).
-- **Erişilebilirlik:** **Ayarlar → Animasyonlar** veya `ANICLITR_REDUCED_MOTION=1` ile tüm animasyonlar kapatılabilir.
+- **Erişilebilirlik:** `NO_COLOR`, `TERM=dumb` (düz/renksiz mod) ve `ANICLITR_REDUCED_MOTION=1` tam desteklenir.
+
+| Terminal | TrueColor | Sixel Kapaklar | Senkron Çıktı (`?2026`) | Not |
+|---|---|---|---|---|
+| **Windows Terminal 1.22+** | ✓ | ✓ | ✓ | Önerilen (varsayılan `10×20` sanal hücre) |
+| **Kitty / Ghostty / WezTerm** | ✓ | ✓ | ✓ | Tam piksel kapak + akıcı 60 FPS |
+| **Foot** | ✓ | ✓ | ✓ | Wayland altında yüksek performans |
+| **Alacritty** | ✓ | — *(blok)* | ✓ | Kapaklar otomatik renkli blok karakterlere düşer |
+| **tmux / SSH** | `COLORTERM` | Değişken | — | `graphics: "blocks"` ile sorunsuz çalışır |
+
+> **Zorunlu sözleşme:** Etkileşimli TTY, UTF-8 ve en az `60×18` ızgara (daha küçük pencerelerde nazik yeniden boyutlandırma uyarısı gösterilir). TrueColor, Sixel ve fare desteği isteğe bağlıdır; eksik olduğunda otomatik düşer.
 
 <p align="right">(<a href="#readme-top">başa dön ↑</a>)</p>
 
@@ -371,7 +376,7 @@ Tüm ayarlar `ctrl+o` menüsünden düzenlenir ve `%APPDATA%\aniclitr\config.jso
 
 | Anahtar | Açıklama |
 |---|---|
-| `ui`, `renderer` | Arayüz (`""`/`"yeni"` Nova varsayılan / `"klasik"`), çizici (`"hücre"` / `"klasik"`) |
+| `renderer` | Terminal çizicisi (`"hücre"` varsayılan hücre-diff / `"klasik"` Bubble Tea satır yedek çizicisi) |
 | `discord_rpc`, `discord_app_id`, `desktop_notify` | Discord Rich Presence (tüm ekranlar + oynatma), isteğe bağlı özel Discord App ID ve OS masaüstü bildirimleri |
 | `upscale_res`, `anime4k`, `frame_gen` | Gerçek AMD FSR hedef çözünürlük (`otomatik`/`1080p`/`2k`/`4k`), Anime4K v4 CNN kalite (`hızlı`/`cam`/`sinema`) ve GPU Frame-Gen (`akıcı`/`60fps`) |
 | `theme`, `theme_bg`, `cover_theme` | Tema adı, terminal arka planı (OSC 11), kapaktan vurgu rengi |
@@ -412,7 +417,7 @@ Tüm ayarlar `ctrl+o` menüsünden düzenlenir ve `%APPDATA%\aniclitr\config.jso
 - [x] **Nova 60/20/0 FPS uyarlamalı motor** (3,3× hızlı hücre çizici, `<1 ms` TrueColor kare, fare hareketinde 0 bayt, Sixel katman kararlılığı)
 - [x] **2 bağımsız açık kaynak (MIT) video motoru & Tokyo Studio `mpv` konsolu (`m`/`Tab`):** gerçek AMD FSR 1.0 çözünürlük ölçekleme (`1080p/2K/4K/Otomatik`), resmi Bloc97/Anime4K v4 CNN pürüzsüz kalite onarımı ve `mpv` GPU Frame-Gen (`Smooth Motion` / `60+ FPS`)
 - [x] **Gömülü BitTorrent akışı & otomatik klasörleme** (harici magnet istemcisi olmadan anlık `mpv` oynatma, `ctrl+d` kuyruğu, `<Seri>/SxxEyy` düzenleyici) + tüm 5 Nyaa.si sekmesinde ve her menüde eksiksiz akıllı arama
-- [x] **Canlı Türkçe altyazı & senkron** (AniSub `mpv` içi OSD, yerel `.srt`/`.ass`, `z`/`x` ince ayar) + **Watch Party**, **Uyku Zamanlayıcısı**, **Sıfır Bekleme Ön-Hazırlama**, **Animasyonlu Anime Özeti (Wrapped + PNG)**, **Ruh Hali Sihirbazı** & **`aniclitr kur`**
+- [x] **Canlı Türkçe altyazı & senkron** (AniSub `mpv` içi OSD, yerel `.srt`/`.ass`, `z`/`x` ince ayar, çok-parametreli otomatik hizalama) + **Sıfır Bekleme Ön-Hazırlama**, **Ruh Hali Sihirbazı** & **`aniclitr kur`**
 - [x] **İki yönlü MAL & AniList OAuth eşitleme** + **Tam Arayüz Discord Rich Presence** (duraklatma/sarma senkronlu) + hızlı CLI, yedekleme ve `keys.json`
 
 Sonraki sürümler için değerlendirilen fikirler [ROADMAP.md](ROADMAP.md) ve [Issues](https://github.com/RobloxPro1453/aniclitr/issues) sayfalarındadır.

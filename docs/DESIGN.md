@@ -126,8 +126,12 @@ It moves the way classic CLI tools do, one step at a time:
 | `split(w)` / `columns(l, lw, r, rw, h)` | list plus detail columns |
 | `indent(lines)` | the page gutter |
 | `mItem`, `menuRows`, `menuMove`, `menuFirst`, `menuRowOf` | step-by-step menus with group labels, a description column and a right meta |
-| `emptyState(title, text, w, h)` | a short centred message instead of an empty page |
-| `panel(…)` (library.go) | a rounded box with the label in the border; content `w-4` × `h-2` |
+| `emptyState(title, text, w, h)` / `emptyStateAction(icon, title, text, key, label, w, h)` | centred empty state with optional action keycap |
+| `loadingState(frame, title, detail, w, h)` / `errorState(title, err, retryKey, w, h)` | unified spinner loading & non-crashing error card |
+| `tabBar(tabs, active, w)` / `filterStrip(pills, w)` | unified horizontal tab strip and toggleable filter chips |
+| `kvRow(label, value, lw, w)` | aligned key-value row for detail panes, accounts and settings |
+| `modalBox(title, meta, body, hints, w, h)` | standard overlay frame with rounded border and keycap footer |
+| `panel(…)` | a rounded box with the label in the border; content `w-4` × `h-2` |
 | `pane`, `panes(…)` | a list panel plus an optional detail panel |
 
 The helpers in `layout.go` and `theme.go` are unchanged and still used

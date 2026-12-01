@@ -4,20 +4,10 @@ Bu projedeki önemli değişiklikler bu dosyada belgelenir. Sürüm numaraları 
 
 ## [Yayımlanmadı]
 
-### Eklenenler
-- **Android: yeni alt çubuk ve detay sekmeleri:** 5 simgeli cam alt çubuk; anime sayfasında Bölümler / Detaylar (karakterler, seslendirenler, fragman) / İlgili sekmeleri; segmentli kitaplık, Ayarlar sekmesi, altyazı zamanlaması.
-- **Android: karttan büyüyen sayfa geçişi:** anime sayfası dokunduğun karttan büyüyerek açılır, geri dönünce ona küçülür.
-- **Android: ana sayfada zil ve "Tümü":** zil, kitaplığındaki serilerin yolda olan bölümlerini ve ne zaman çıkacağını gösterir; "Şu an popüler" ve "Sezonun tamamı" başlıklarındaki "Tümü" düğmesi listenin tamamını ızgara olarak açar.
-- **Android: kitaplıkta arama:** sağ üstteki büyüteçle kitaplığı ada göre süz.
-- **Android: anime sayfasında cam başlık çubuğu:** aşağı kaydırınca üstte buzlu bir çubuk belirir, anime adı içine yükselir.
-
 ### Değişenler
-- **Android: yeni Ayarlar sayfası:** üstte sürüm ve izleme istatistikli uygulama kartı, renkli simge karolu satırlar, kalite ve altyazı boyutu için kayan seçim çubuğu, altyazı boyutunun canlı önizlemesi.
-- **Android: indirme bildirimi:** kendi indirme simgesi ve Android 16 ilerleme stili; vivo Origin Island'da boş kare yerine indirme oku görünmesi için.
-- **Android: sekme çubuğu merceği:** basılıyken iki simge genişliğinde, çubuğu altından ve üstünden taşan şeffaf kapsüle dönüşür.
-
-### Düzeltilenler
-- **Android: Türkçe büyük harf:** başlık üstündeki küçük yazılar "İYI GECELER" yerine "İYİ GECELER" gibi Türkçe kurala göre büyütülüyor.
+- **Birleşik Nova TUI tasarım sistemi:** Yama yama eklenen tüm ekranlar (`results`, `library`, `downloads`, `feedview`, `characters`, `torrentui`, `franchiseui`, `settings`, `malui`, `anilistui`, `health`, `hostorder`, `offline`, `onboard`) ve katmanlar (`palette`, `popup`, `dropdown`, `help`) tek `kit.go` + tema tokenı mimarisi altında birleştirildi; `Ayarlar` iki sütunlu Master-Detail düzene, `İndirilenler` ve `Torrent` ortak sekme/filtre şeridine taşındı; açık tema (`şafak`) ve `NO_COLOR` uyumluluğu testlerle kilitlendi.
+- **Sadeleştirme & saf TUI odağı:** Projenin özüne uymayan Android uygulaması (`mobile/`, `internal/mobileapi/`, APK workflow), eski `klasik` arayüz modu ve yan özellikler (`Wrapped`, `Birlikte İzle / Watch Party`, `Uyku Zamanlayıcısı`) kaldırıldı.
+- **Dahili HLS indirici masaüstünde:** Yerleşik AES-128 HLS segment indiricisi `yt-dlp` bulunmayan ortamlarda masaüstü yedek motoru olarak korundu.
 
 ## [2.1.1]
 

@@ -8,7 +8,9 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
+	"github.com/muesli/termenv"
 
 	"aniclitr/internal/anilist"
 	"aniclitr/internal/download"
@@ -23,7 +25,7 @@ import (
 // Every screen at several terminal sizes: no panics, no line wider than
 // the terminal, exactly h lines. Optional PNG-ready dumps for review.
 func TestScreenSweep(t *testing.T) {
-	sizes := [][2]int{{80, 24}, {100, 30}, {140, 40}, {200, 56}}
+	sizes := [][2]int{{60, 18}, {80, 24}, {100, 30}, {140, 40}, {200, 56}}
 	dir := os.Getenv("ANICLITR_SWEEP_DIR")
 	for _, mode := range []string{"yeni"} { // unified Nova interface
 		for _, sz := range sizes {
@@ -206,5 +208,77 @@ func TestScreenSweep(t *testing.T) {
 			_ = tea.Quit
 			_ = store.Watching
 		}
+	}
+}
+
+// Below-minimum terminals must show a polite size warning with exact dimensions.
+func TestBelowMinimumTerminalSize(t *testing.T) {
+	a := showcaseApp(t, 50, 15)
+	v := ansi.Strip(a.View())
+	lines := strings.Split(v, "\n")
+	if len(lines) != 15 {
+		t.Fatalf("got %d lines, want 15", len(lines))
+	}
+	if !strings.Contains(v, "pencere çok küçük") || !strings.Contains(v, "60×18") {
+		t.Fatalf("expected polite minimum-size message, got:\n%s", v)
+	}
+	for i, l := range lines {
+		if lw := ansi.StringWidth(l); lw > 50 {
+			t.Errorf("line %d exceeds 50 cols: %d", i, lw)
+		}
+	}
+}
+
+// Light theme ("şafak") and NO_COLOR (termenv.Ascii) must render cleanly without panics or overflows.
+func TestThemeLightAndNoColorSweep(t *testing.T) {
+	origProf := lipgloss.ColorProfile()
+	defer lipgloss.SetColorProfile(origProf)
+	defer applyTheme(themeByName("gece"))
+
+	profiles := []struct {
+		name  string
+		theme string
+		prof  termenv.Profile
+	}{
+		{"light-safak", "şafak", termenv.TrueColor},
+		{"no-color", "gece", termenv.Ascii},
+	}
+	for _, p := range profiles {
+		t.Run(p.name, func(t *testing.T) {
+			lipgloss.SetColorProfile(p.prof)
+			a := showcaseApp(t, 120, 34)
+			applyTheme(themeByName(p.theme))
+			a.themeName = p.theme
+			for _, s := range []screen{
+				a.stack[0],
+				newResults("frieren"),
+				newLibrary(),
+				newDiscover(),
+				newDownloads(),
+				newTorrentScreen("frieren"),
+				newSettings(),
+				&sourcesScreen{},
+				newMalScreen(a),
+				newAniListScreen(a),
+			} {
+				a.stack = a.stack[:1]
+				if s != a.stack[0] {
+					a.stack = append(a.stack, s)
+				}
+				v := a.View()
+				if strings.Contains(v, "çizim hatası") {
+					t.Fatalf("%s %T: panicked", p.name, s)
+				}
+				lines := strings.Split(ansiRe.ReplaceAllString(v, ""), "\n")
+				if len(lines) != 34 {
+					t.Errorf("%s %T: got %d lines, want 34", p.name, s, len(lines))
+				}
+				for i, l := range lines {
+					if lw := ansi.StringWidth(l); lw > 120 {
+						t.Errorf("%s %T line %d width %d > 120", p.name, s, i, lw)
+					}
+				}
+			}
+		})
 	}
 }
